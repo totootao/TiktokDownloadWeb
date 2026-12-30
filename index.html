@@ -835,7 +835,17 @@ $("#settings-save").onclick = async () => {
     } else if (JSON.stringify(nv) !== JSON.stringify(orig)) patch[k] = nv;
   });
   if (!Object.keys(patch).length) return setStatus("没有修改任何字段", "ok");
-  const r = await api("/settings", { body: patch });
+  /* 后端 POST /settings 要求全量字段：以 GET 结果为基础合并修改项，
+     且 browser_info / browser_info_tiktok 必须是对象（null 会导致后端崩溃） */
+  const payload = { ...state.settings };
+  for (const [k, v] of Object.entries(patch)) {
+    payload[k] = (v && typeof v === "object" && !Array.isArray(v) && payload[k] && typeof payload[k] === "object" && !Array.isArray(payload[k]))
+      ? { ...payload[k], ...v } : v;
+  }
+  for (const k of ["browser_info", "browser_info_tiktok"]) {
+    if (!payload[k] || typeof payload[k] !== "object" || Array.isArray(payload[k])) payload[k] = {};
+  }
+  const r = await api("/settings", { body: payload });
   if (r.ok && r.json && !r.json.message) {
     state.settings = r.json;
     renderSettings(r.json);
