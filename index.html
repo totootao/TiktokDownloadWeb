@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TiktokDownloadWeb 控制台</title>
+<style>
+:root{
+  --bg:#f5f6f8; --card:#ffffff; --side:#eef0f3; --border:#e2e5ea;
+  --fg:#1c1e21; --muted:#6b7280; --primary:#4f7cff; --primary-fg:#fff;
+  --ok:#16a34a; --err:#dc2626; --chip:#eef2ff; --chip-fg:#4f7cff;
+  --input-bg:#fff; --hover:#e6e9ef; --shadow:0 1px 3px rgba(0,0,0,.08);
+}
+[data-theme="dark"]{
+  --bg:#111318; --card:#1a1d24; --side:#15181e; --border:#2a2e38;
+  --fg:#e5e7eb; --muted:#9ca3af; --primary:#5b8cff; --primary-fg:#fff;
+  --ok:#34d399; --err:#f87171; --chip:#1e2530; --chip-fg:#7ea2ff;
+  --input-bg:#22262f; --hover:#242834; --shadow:0 1px 3px rgba(0,0,0,.4);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:14px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--fg)}
+button{font:inherit;cursor:pointer;border:none;background:none;color:inherit}
+input,textarea,select{font:inherit;color:var(--fg);background:var(--input-bg);border:1px solid var(--border);border-radius:6px;padding:6px 10px;outline:none;width:100%}
+input:focus,textarea:focus,select:focus{border-color:var(--primary)}
+a{color:var(--primary);text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* 顶栏 */
+.topbar{position:fixed;top:0;left:0;right:0;height:52px;background:var(--card);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;padding:0 16px;z-index:10}
+.brand{font-weight:700;font-size:15px;white-space:nowrap}
+.brand small{color:var(--muted);font-weight:400;margin-left:8px}
+.topbar .grow{flex:1}
+.token-box{display:flex;align-items:center;gap:8px}
+.token-box input{width:220px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted);display:inline-block}
+.dot.ok{background:var(--ok)} .dot.err{background:var(--err)}
+.btn{border:1px solid var(--border);background:var(--card);border-radius:6px;padding:6px 14px;transition:.15s}
+.btn:hover{background:var(--hover)}
+.btn.primary{background:var(--primary);color:var(--primary-fg);border-color:var(--primary)}
+.btn.primary:disabled{opacity:.6;cursor:not-allowed}
+.btn.mini{padding:2px 8px;font-size:12px;border-radius:4px}
+
+/* 布局 */
+.layout{display:flex;padding-top:52px;padding-bottom:40px;min-height:100vh}
+.sidebar{width:200px;background:var(--side);border-right:1px solid var(--border);position:fixed;top:52px;bottom:40px;overflow-y:auto;padding:10px 8px}
+.sidebar button{display:flex;width:100%;text-align:left;padding:9px 12px;border-radius:8px;margin-bottom:2px;color:var(--fg)}
+.sidebar button:hover{background:var(--hover)}
+.sidebar button.active{background:var(--chip);color:var(--chip-fg);font-weight:600}
+main{flex:1;margin-left:200px;padding:20px 24px;max-width:1200px}
+.view{display:none}
+.view.active{display:block}
+h2{font-size:17px;margin-bottom:4px}
+.tip{color:var(--muted);font-size:12.5px;margin-bottom:14px}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:16px;box-shadow:var(--shadow)}
+
+/* 表单 */
+.form-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.field .req::after{content:" *";color:var(--err)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:12px}
+.seg button{padding:5px 16px;color:var(--muted)}
+.seg button.active{background:var(--primary);color:var(--primary-fg)}
+.check{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--fg)}
+.check input{width:auto}
+details.adv{margin-top:12px;border-top:1px dashed var(--border);padding-top:10px}
+details.adv summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+details.adv .form-grid{margin-top:10px}
+.actions{margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+textarea{resize:vertical}
+
+/* 结果区 */
+.result{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;box-shadow:var(--shadow)}
+.result-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border);background:var(--side)}
+.result-bar .count{color:var(--muted);font-size:12.5px;flex:1}
+.tabs{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.tabs button{padding:3px 14px;font-size:12.5px;color:var(--muted)}
+.tabs button.active{background:var(--primary);color:var(--primary-fg)}
+.result-body{padding:14px;max-height:70vh;overflow-y:auto}
+.empty{color:var(--muted);text-align:center;padding:30px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.card{border:1px solid var(--border);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.card .cover{width:100%;height:170px;object-fit:cover;background:var(--side)}
+.card .cb{padding:10px 12px;display:flex;flex-direction:column;gap:6px;flex:1}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.badge{background:var(--chip);color:var(--chip-fg);font-size:11.5px;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.muted{color:var(--muted)} .small{font-size:12px}
+.desc{font-size:13.5px;word-break:break-all}
+.stats{display:flex;flex-wrap:wrap;gap:10px;font-size:12.5px;color:var(--muted)}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-size:11.5px;color:var(--chip-fg);background:var(--chip);border-radius:4px;padding:0 6px}
+.dls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12.5px}
+pre.json{background:var(--side);border-radius:8px;padding:12px;font:12px/1.5 ui-monospace,Consolas,monospace;overflow:auto;white-space:pre-wrap;word-break:break-all}
+
+/* 评论 */
+.comment{border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:10px}
+.comment .head{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--muted);margin-bottom:4px}
+.comment .head b{color:var(--fg)}
+.replies{margin-top:8px;margin-left:16px;border-left:2px solid var(--border);padding-left:12px}
+
+/* 用户/直播 */
+.user-card,.live-card{border:1px solid var(--border);border-radius:10px;padding:14px}
+.live-urls{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+
+/* 设置 */
+.set-row{display:grid;grid-template-columns:220px 1fr;gap:12px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--border)}
+.set-row label{font-size:13px;color:var(--muted);word-break:break-all}
+.set-row .changed{outline:1px solid var(--primary)}
+
+/* 历史 */
+.hist{border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.hist .head{display:flex;gap:10px;align-items:center;font-size:12.5px;flex-wrap:wrap}
+.hist .path{font-family:ui-monospace,Consolas,monospace;color:var(--chip-fg)}
+.hist pre{margin-top:8px;display:none}
+
+/* 状态栏 */
+.statusbar{position:fixed;left:0;right:0;bottom:0;height:32px;background:var(--card);border-top:1px solid var(--border);display:flex;align-items:center;gap:16px;padding:0 16px;font-size:12.5px;z-index:10}
+.statusbar #st-msg{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.statusbar .ok{color:var(--ok)} .statusbar .err{color:var(--err)}
+
+@media (max-width:760px){
+  .sidebar{position:static;width:100%;height:auto;display:flex;flex-wrap:wrap;border-right:none;border-bottom:1px solid var(--border);bottom:auto}
+  .sidebar button{width:auto}
+  main{margin-left:0;padding:14px}
+  .layout{flex-direction:column}
+  .set-row{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">🚀 TiktokDownloadWeb<small>对接 TikTokDownloader API 模式</small></div>
+  <div class="grow"></div>
+  <div class="token-box">
+    <input id="token" type="password" placeholder="Token（默认无需）" title="原项目默认无需令牌；公开部署时填写">
+    <button class="btn" id="btn-test">测试连接</button>
+    <span class="dot" id="api-dot" title="API 连接状态"></span>
+  </div>
+  <button class="btn" id="btn-theme" title="切换主题">🌓</button>
+</header>
+
+<div class="layout">
+<nav class="sidebar" id="nav">
+  <button data-view="share" class="active">🔗 分享链接解析</button>
+  <button data-view="detail">🎬 单作品详情</button>
+  <button data-view="account">👤 账号作品列表</button>
+  <button data-view="mix">📁 合集 / 合辑作品</button>
+  <button data-view="comment">💬 评论与回复</button>
+  <button data-view="search">🔍 数据搜索</button>
+  <button data-view="live">📺 直播数据</button>
+  <button data-view="settings">⚙️ 全局配置</button>
+  <button data-view="history">📋 请求历史</button>
+</nav>
+
+<main>
+  <!-- ============ 分享解析 ============ -->
+  <section class="view active" id="view-share">
+    <h2>分享链接解析</h2>
+    <p class="tip">粘贴包含分享链接的文本（如抖音/TikTok 分享口令），获取重定向后的完整链接。</p>
+    <div class="panel">
+      <div class="seg" data-seg="share">
+        <button data-v="douyin" class="active">抖音</button>
+        <button data-v="tiktok">TikTok</button>
+      </div>
+      <div class="field"><label class="req">分享文本</label>
+        <textarea id="share-text" rows="3" placeholder="例如：7.43 Kfx:/ 复制打开抖音...https://v.douyin.com/xxxx/"></textarea>
+      </div>
+      <div class="actions"><button class="btn primary" id="share-go">解析链接</button></div>
+    </div>
+    <div class="result" id="share-result">
+      <div class="result-bar"><span class="count"></span></div>
+      <div class="result-body"><div class="empty">等待解析…</div></div>
+    </div>
+  </section>
+
+  <!-- ============ 单作品详情 ============ -->
+  <section class="view" id="view-detail">
+    <h2>单作品详情</h2>
+    <p class="tip">输入作品 ID 获取详细数据：封面、统计数据、下载地址等。</p>
+    <div class="panel">
+      <div class="seg" data-seg="detail">
+        <button data-v="douyin" class="active">抖音</button>
+        <button data-v="tiktok">TikTok</button>
+      </div>
+      <div class="form-grid">
+        <div class="field"><label class="req">作品 ID</label><input id="detail-id" placeholder="作品 ID"></div>
+      </div>
+      <details class="adv"><summary>高级参数（Cookie / 代理 / 原始数据）</summary>
+        <div class="form-grid">
+          <div class="field"><label>Cookie（留空使用项目全局配置）</label><textarea id="detail-cookie" rows="2"></textarea></div>
+          <div class="field"><label>代理</label><input id="detail-proxy" placeholder="http://127.0.0.1:7890"></div>
+          <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" id="detail-source">返回原始响应数据</label></div>
+        </div>
+      </details>
+      <div class="actions"><button class="btn primary" id="detail-go">获取数据</button></div>
+    </div>
+    <div class="result" id="detail-result">
+      <div class="result-bar"><span class="count"></span>
+        <div class="tabs"><button class="active" data-t="cards">卡片</button><button data-t="json">JSON</button></div>
+      </div>
+      <div class="result-body"><div class="empty">等待请求…</div></div>
+    </div>
+  </section>
+
+  <!-- ============ 账号作品 ============ -->
+  <section class="view" id="view-account">
+    <h2>账号作品列表</h2>
+    <p class="tip">输入账号 sec_user_id / secUid，获取发布或喜欢页作品；支持按时间筛选与 cursor 翻页。</p>
+    <div class="panel">
+      <div class="seg" data-seg="account">
+        <button data-v="douyin" class="active">抖音</button>
+        <button data-v="tiktok">TikTok</button>
+      </div>
+      <div class="form-grid">
+        <div class="field" style="grid-column:span 2"><label class="req">sec_user_id（抖音）/ secUid（TikTok）</label><input id="account-sec"></div>
+        <div class="field"><label>页面类型 tab</label><select id="account-tab"><option value="post">post 发布页</option><option value="like">like 喜欢页</option></select></div>
+        <div class="field"><label>最早发布日期 earliest</label><input id="account-earliest" placeholder="2024-01-01"></div>
+        <div class="field"><label>最晚发布日期 latest</label><input id="account-latest" placeholder="2024-12-31"></div>
+        <div class="field"><label>最大请求次数 pages</label><input id="account-pages" type="number" min="1" placeholder="如 3"></div>
+        <div class="field"><label>cursor（翻页游标）</label><input id="account-cursor" placeholder="0"></div>
+        <div class="field"><label>count（单次数量）</label><input id="account-count" type="number" min="1" placeholder="默认 20"></div>
+      </div>
+      <details class="adv"><summary>高级参数（Cookie / 代理 / 原始数据）</summary>
+        <div class="form-grid">
+          <div class="field"><label>Cookie</label><textarea id="account-cookie" rows="2"></textarea></div>
+          <div class="field"><label>代理</label><input id="account-proxy"></div>
+          <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" id="account-source">返回原始响应数据</label></div>
+        </div>
+      </details>
+      <div class="actions"><button class="btn primary" id="account-go">获取作品</button><span class="muted small">下一页：把响应中的 cursor 值填入上方 cursor 框后重新请求</span></div>
+    </div>
+    <div class="result" id="account-result">
+      <div class="result-bar"><span class="count"></span>
+        <div class="tabs"><button class="active" data-t="cards">卡片</button><button data-t="json">JSON</button></div>
+      </div>
+      <div class="result-body"><div class="empty">等待请求…</div></div>
+    </div>
+  </section>
+
+  <!-- ============ 合集作品 ============ -->
+  <section class="view" id="view-mix">
+    <h2>合集 / 合辑作品</h2>
+    <p class="tip">抖音支持 mix_id 或 detail_id（属于合集的作品 ID）二选一；TikTok 仅支持 mix_id。</p>
+    <div class="panel">
+      <div class="seg" data-seg="mix">
+        <button data-v="douyin" class="active">抖音</button>
+        <button data-v="tiktok">TikTok</button>
+      </div>
+      <div class="form-grid">
+        <div class="field"><label>合集 ID mix_id</label><input id="mix-id"></div>
+        <div class="field" data-dy-only><label>作品 ID detail_id（抖音二选一）</label><input id="mix-detail"></div>
+        <div class="field"><label>cursor</label><input id="mix-cursor" placeholder="0"></div>
+        <div class="field"><label>count</label><input id="mix-count" type="number" min="1"></div>
+      </div>
+      <details class="adv"><summary>高级参数（Cookie / 代理 / 原始数据）</summary>
+        <div class="form-grid">
+          <div class="field"><label>Cookie</label><textarea id="mix-cookie" rows="2"></textarea></div>
+          <div class="field"><label>代理</label><input id="mix-proxy"></div>
+          <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" id="mix-source">返回原始响应数据</label></div>
+        </div>
+      </details>
+      <div class="actions"><button class="btn primary" id="mix-go">获取作品</button></div>
+    </div>
+    <div class="result" id="mix-result">
+      <div class="result-bar"><span class="count"></span>
+        <div class="tabs"><button class="active" data-t="cards">卡片</button><button data-t="json">JSON</button></div>
+      </div>
+      <div class="result-body"><div class="empty">等待请求…</div></div>
+    </div>
+  </section>
+
+  <!-- ============ 评论回复 ============ -->
+  <section class="view" id="view-comment">
+    <h2>评论与回复</h2>
+    <p class="tip">获取作品评论数据；有回复的评论可展开查看子回复。</p>
+    <div class="panel">
+      <div class="form-grid">
+        <div class="field"><label class="req">作品 ID detail_id</label><input id="comment-id"></div>
+        <div class="field"><label>最大请求次数 pages</label><input id="comment-pages" type="number" min="1" placeholder="如 1"></div>
+        <div class="field"><label>count（单次数量）</label><input id="comment-count" type="number" min="1"></div>
+        <div class="field"><label>count_reply（子回复数量）</label><input id="comment-count-reply" type="number" min="0"></div>
+        <div class="field"><label>cursor</label><input id="comment-cursor" placeholder="0"></div>
+        <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" id="comment-reply">同时获取子回复</label></div>
+      </div>
+      <details class="adv"><summary>高级参数（Cookie / 代理 / 原始数据）</summary>
+        <div class="form-grid">
+          <div class="field"><label>Cookie</label><textarea id="comment-cookie" rows="2"></textarea></div>
+          <div class="field"><label>代理</label><input id="comment-proxy"></div>
+          <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" id="comment-source">返回原始响应数据</label></div>
+        </div>
+      </details>
+      <div class="actions"><button class="btn primary" id="comment-go">获取评论</button></div>
+    </div>
+    <div class="result" id="comment-result">
+      <div class="result-bar"><span class="count"></span>
+        <div class="tabs"><button class="active" data-t="cards">列表</button><button data-t="json">JSON</button></div>
+      </div>
+      <div class="result-body"><div class="empty">等待请求…</div></div>
+    </div>
+  </section>
+
+  <!-- ============ 搜索 ============ -->
+  <section class="view" id="view-search">
+    <h2>数据搜索</h2>
+    <p class="tip">仅支持抖音平台。不同搜索类型对应不同的筛选参数。</p>
+    <div class="panel">
+      <div class="form-grid">
+        <div class="field"><label class="req">搜索类型</label>
+          <select id="search-type">
+            <option value="general">general 综合搜索</option>
+            <option value="video">video 视频搜索</option>
+            <option value="user">user 用户搜索</option>
+            <option value="live">live 直播搜索</option>
+          </select>
+        </div>
+        <div class="field" style="grid-column:span 2"><label class="req">关键词 keyword</label><input id="search-keyword"></div>
+        <div class="field"><label>总页数 pages</label><input id="search-pages" type="number" min="1"></div>
+        <div class="field"><label>起始页码 offset</label><input id="search-offset" type="number" min="0" placeholder="0"></div>
+        <div class="field"><label>数据数量 count</label><input id="search-count" type="number" min="1"></div>
+      </div>
+      <div class="form-grid" id="search-video-filters" style="margin-top:12px">
+        <div class="field"><label>排序 sort_type（0综合 1最新 2点赞最多）</label><input id="search-sort" type="number" min="0" max="2"></div>
+        <div class="field"><label>发布时间 publish_time（0不限 1一天内 2一周内 3半年内）</label><input id="search-ptime" type="number" min="0" max="3"></div>
+        <div class="field"><label>时长 duration（0不限 1分钟内 2一到五分钟 3五分钟+）</label><input id="search-duration" type="number" min="0" max="3"></div>
+        <div class="field"><label>搜索范围 search_range（0不限 1看过 2未看）</label><input id="search-range" type="number" min="0" max="2"></div>
+      </div>
+      <div class="form-grid" id="search-general-filters" style="margin-top:12px">
+        <div class="field"><label>内容形式 content_type（0全部 1视频 2图集）</label><input id="search-ctype" type="number" min="0" max="2"></div>
+      </div>
+      <div class="form-grid" id="search-user-filters" style="margin-top:12px">
+        <div class="field"><label>粉丝数 douyin_user_fans（0全部 1一到一万 2一到十万 3十万+）</label><input id="search-fans" type="number" min="0" max="3"></div>
+        <div class="field"><label>用户类型 douyin_user_type（0全部 1普通 2作者）</label><input id="search-utype" type="number" min="0" max="2"></div>
+      </div>
+      <details class="adv"><summary>高级参数（Cookie / 代理 / 原始数据）</summary>
+        <div class="form-grid">
+          <div class="field"><label>Cookie</label><textarea id="search-cookie" rows="2"></textarea></div>
+          <div class="field"><label>代理</label><input id="search-proxy"></div>
+          <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" id="search-source">返回原始响应数据</label></div>
+        </div>
+      </details>
+      <div class="actions"><button class="btn primary" id="search-go">搜索</button></div>
+    </div>
+    <div class="result" id="search-result">
+      <div class="result-bar"><span class="count"></span>
+        <div class="tabs"><button class="active" data-t="cards">卡片</button><button data-t="json">JSON</button></div>
+      </div>
+      <div class="result-body"><div class="empty">等待请求…</div></div>
+    </div>
+  </section>
+
+  <!-- ============ 直播 ============ -->
+  <section class="view" id="view-live">
+    <h2>直播数据</h2>
+    <p class="tip">获取直播间拉流地址（FLV / HLS）。</p>
+    <div class="panel">
+      <div class="seg" data-seg="live">
+        <button data-v="douyin" class="active">抖音</button>
+        <button data-v="tiktok">TikTok</button>
+      </div>
+      <div class="form-grid">
+        <div class="field" data-dy-only><label class="req">web_rid（抖音）</label><input id="live-webrid"></div>
+        <div class="field" data-tt-only style="display:none"><label class="req">room_id（TikTok）</label><input id="live-roomid"></div>
+      </div>
+      <details class="adv"><summary>高级参数（Cookie / 代理 / 原始数据）</summary>
+        <div class="form-grid">
+          <div class="field"><label>Cookie</label><textarea id="live-cookie" rows="2"></textarea></div>
+          <div class="field"><label>代理</label><input id="live-proxy"></div>
+          <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" id="live-source">返回原始响应数据</label></div>
+        </div>
+      </details>
+      <div class="actions"><button class="btn primary" id="live-go">获取直播数据</button></div>
+    </div>
+    <div class="result" id="live-result">
+      <div class="result-bar"><span class="count"></span>
+        <div class="tabs"><button class="active" data-t="cards">卡片</button><button data-t="json">JSON</button></div>
+      </div>
+      <div class="result-body"><div class="empty">等待请求…</div></div>
+    </div>
+  </section>
+
+  <!-- ============ 全局配置 ============ -->
+  <section class="view" id="view-settings">
+    <h2>全局配置</h2>
+    <p class="tip">读取/更新项目 settings 配置（对应 GET/POST /settings）。仅修改过的字段会被提交。</p>
+    <div class="panel">
+      <div class="actions" style="margin:0 0 12px">
+        <button class="btn primary" id="settings-load">读取配置</button>
+        <button class="btn" id="settings-save" disabled>保存修改</button>
+        <span class="muted small">布尔值 → 开关；数字 → 数值；复杂结构 → JSON 文本</span>
+      </div>
+      <div id="settings-body"><div class="empty">点击「读取配置」加载</div></div>
+    </div>
+  </section>
+
+  <!-- ============ 请求历史 ============ -->
+  <section class="view" id="view-history">
+    <h2>请求历史</h2>
+    <p class="tip">保存于浏览器本地（最近 50 条），点击可展开请求/响应详情，支持一键重发。</p>
+    <div class="actions" style="margin-bottom:12px"><button class="btn" id="history-clear">清空历史</button></div>
+    <div id="history-body"></div>
+  </section>
+</main>
+</div>
+
+<footer class="statusbar">
+  <span id="st-msg">就绪</span>
+  <span id="st-elapsed" class="muted"></span>
+  <span id="st-time" class="muted"></span>
+</footer>
+
+<script>
+"use strict";
+/* ================= 工具 ================= */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const trunc = (s, n) => (s && s.length > n ? s.slice(0, n) + "…" : s || "");
+const fmtNum = n => (n === undefined || n === null || n < 0) ? "-" : (n >= 10000 ? (n / 10000).toFixed(1) + "w" : String(n));
+const urls = v => Array.isArray(v) ? v.filter(Boolean) : (v ? [v] : []);
+const val = id => { const el = $("#" + id); if (!el) return ""; if (el.type === "checkbox") return el.checked; const v = el.value.trim(); return v === "" ? null : v; };
+const numOrNull = id => { const v = val(id); return v === null ? null : Number(v); };
+const copy = async (text, btn) => { try { await navigator.clipboard.writeText(text); } catch { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); } if (btn) { const o = btn.textContent; btn.textContent = "已复制 ✓"; setTimeout(() => btn.textContent = o, 1200); } };
+document.addEventListener("click", e => { const b = e.target.closest("[data-copy]"); if (b) copy(b.dataset.copy, b); });
+
+/* ================= 状态 ================= */
+const state = {
+  token: localStorage.getItem("ttdw_token") || "",
+  platform: {},           // 每个模块的平台选择
+  history: JSON.parse(localStorage.getItem("ttdw_history") || "[]"),
+  settings: null,
+};
+$("#token").value = state.token;
+
+/* ================= 请求 ================= */
+async function api(path, { method = "POST", body = null, record = true } = {}) {
+  const t0 = performance.now();
+  const headers = { "Content-Type": "application/json" };
+  if (state.token) headers["token"] = state.token;
+  let res = null, json = null, err = null;
+  try {
+    res = await fetch("/api" + path, { method, headers, body: body ? JSON.stringify(body) : null });
+    try { json = await res.json(); } catch { err = "响应不是合法 JSON"; }
+  } catch (e) { err = "网络错误：" + e.message; }
+  const elapsed = Math.round(performance.now() - t0);
+  setStatus(err ? `✖ ${err}` : `✔ ${json?.message ?? "HTTP " + res.status}`, res && res.ok && !err ? "ok" : "err", elapsed);
+  if (record && json) pushHistory(path, method, body, json);
+  if (res && res.status === 403) testConnection();
+  return { ok: !err && res && res.ok, status: res ? res.status : 0, json, elapsed };
+}
+
+function setStatus(msg, type, elapsed) {
+  const m = $("#st-msg");
+  m.textContent = msg;
+  m.className = type === "ok" ? "ok" : type === "err" ? "err" : "";
+  $("#st-elapsed").textContent = elapsed !== undefined ? `耗时 ${elapsed} ms` : "";
+  $("#st-time").textContent = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+}
+
+async function testConnection() {
+  const token = $("#token").value.trim();
+  state.token = token;
+  localStorage.setItem("ttdw_token", token);
+  const r = await api("/token", { method: "GET", record: false });
+  const dot = $("#api-dot");
+  dot.className = "dot " + (r.ok ? "ok" : "err");
+  dot.title = r.ok ? "API 连接正常" : (r.json?.detail || r.json?.message || "连接失败");
+}
+$("#btn-test").onclick = testConnection;
+$("#token").addEventListener("change", testConnection);
+
+/* ================= 主题 ================= */
+const THEME_KEY = "ttdw_theme";
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t === "auto" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : t;
+}
+const themeCycle = { auto: "light", light: "dark", dark: "auto" };
+let theme = localStorage.getItem(THEME_KEY) || "auto";
+applyTheme(theme);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme(theme));
+$("#btn-theme").onclick = () => { theme = themeCycle[theme] || "auto"; localStorage.setItem(THEME_KEY, theme); applyTheme(theme); setStatus(`主题：${theme === "auto" ? "跟随系统" : theme === "dark" ? "深色" : "浅色"}`); };
+
+/* ================= 视图切换 ================= */
+$("#nav").addEventListener("click", e => {
+  const b = e.target.closest("button[data-view]");
+  if (!b) return;
+  $$("#nav button").forEach(x => x.classList.toggle("active", x === b));
+  $$(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + b.dataset.view));
+  if (b.dataset.view === "settings" && !state.settings) loadSettings();
+  if (b.dataset.view === "history") renderHistory();
+});
+
+/* 平台切换（抖音/TikTok） */
+$$("[data-seg]").forEach(seg => seg.addEventListener("click", e => {
+  const b = e.target.closest("button[data-v]");
+  if (!b) return;
+  seg.querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b));
+  state.platform[seg.dataset.seg] = b.dataset.v;
+  const sec = seg.closest("section");
+  sec.querySelectorAll("[data-dy-only]").forEach(el => el.style.display = b.dataset.v === "douyin" ? "" : "none");
+  sec.querySelectorAll("[data-tt-only]").forEach(el => el.style.display = b.dataset.v === "tiktok" ? "" : "none");
+}));
+
+/* 搜索类型 → 筛选组显隐 */
+$("#search-type").addEventListener("change", e => {
+  const t = e.target.value;
+  $("#search-video-filters").style.display = ["general", "video"].includes(t) ? "" : "none";
+  $("#search-general-filters").style.display = t === "general" ? "" : "none";
+  $("#search-user-filters").style.display = t === "user" ? "" : "none";
+});
+
+/* ================= 结果渲染 ================= */
+const results = {};
+function initResult(id) {
+  const root = $("#" + id);
+  results[id] = { root, cards: null, json: "", mode: "cards", countText: "" };
+  root.querySelector(".tabs")?.addEventListener("click", e => {
+    const b = e.target.closest("button[data-t]");
+    if (!b) return;
+    root.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x === b));
+    results[id].mode = b.dataset.t;
+    renderResult(id);
+  });
+}
+["share-result","detail-result","account-result","mix-result","comment-result","search-result","live-result"].forEach(initResult);
+
+function renderResult(id) {
+  const r = results[id];
+  const body = r.root.querySelector(".result-body");
+  r.root.querySelector(".count").textContent = r.countText || "";
+  if (r.mode === "json") { body.innerHTML = `<pre class="json">${esc(r.json || "无数据")}</pre>`; return; }
+  body.innerHTML = r.cards || `<div class="empty">无数据</div>`;
+}
+function setResult(id, { html, json, countText }) {
+  Object.assign(results[id], { cards: html, json: json || "", countText: countText || "" });
+  renderResult(id);
+}
+
+/* ---- 作品卡片 ---- */
+function workCard(w) {
+  const cover = w.static_cover || w.dynamic_cover || "";
+  const dl = urls(w.downloads);
+  const stats = [["👍", w.digg_count], ["💬", w.comment_count], ["⭐", w.collect_count], ["🔁", w.share_count], ["▶", w.play_count]]
+    .map(([i, v]) => `<span>${i} ${fmtNum(v)}</span>`).join("");
+  const tags = Array.isArray(w.tag) && w.tag.length ? `<div class="tags">${w.tag.filter(Boolean).map(t => `<span class="tag">#${esc(t)}</span>`).join("")}</div>` : "";
+  const dls = dl.length ? `<div class="dls">${dl.slice(0, 5).map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">地址${i + 1}</a>`).join("")}<button class="btn mini" data-copy="${esc(dl[0])}">复制首个</button></div>` : "";
+  return `<div class="card">
+    ${cover ? `<img class="cover" src="${esc(cover)}" loading="lazy" onerror="this.remove()">` : ""}
+    <div class="cb">
+      <div class="row"><span class="badge">${esc(w.type || "作品")}</span><span class="muted small">${esc(w.create_time || "")}</span></div>
+      <div class="desc">${esc(trunc(w.desc, 90))}</div>
+      <div class="muted small">👤 ${esc(w.nickname || "-")}${w.mix_title ? " · 合集: " + esc(w.mix_title) : ""}</div>
+      <div class="stats">${stats}</div>
+      ${tags}${dls}
+    </div></div>`;
+}
+function worksHtml(list) { return `<div class="grid">${list.map(workCard).join("")}</div>`; }
+
+/* ---- 评论 ---- */
+function commentHtml(c, idx) {
+  const btn = c.reply_comment_total > 0 && c.cid
+    ? `<button class="btn mini" data-reply="${idx}">查看回复 (${fmtNum(c.reply_comment_total)})</button>` : "";
+  return `<div class="comment" data-cid="${esc(c.cid || "")}" data-idx="${idx}">
+    <div class="head"><b>${esc(c.nickname || "匿名")}</b><span>${esc(c.create_time || "")} · IP ${esc(c.ip_label || "-")} · 👍 ${fmtNum(c.digg_count)}</span></div>
+    <div class="desc">${esc(c.text || "")}</div>
+    <div class="replies" data-replies></div>${btn ? `<div style="margin-top:6px">${btn}</div>` : ""}
+  </div>`;
+}
+function commentsHtml(list) { return list.map((c, i) => commentHtml(c, i)).join(""); }
+
+/* ---- 用户 ---- */
+function userCard(u) {
+  const stats = [["粉丝", u.fan_count ?? u.follower_count], ["获赞", u.total_favorited], ["作品", u.aweme_count]]
+    .filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `<span>${k} ${fmtNum(v)}</span>`).join("");
+  return `<div class="user-card">
+    <div class="row"><b>${esc(u.nickname || "-")}</b>${u.unique_id || u.short_id ? `<span class="muted small">@${esc(u.unique_id || u.short_id)}</span>` : ""}</div>
+    <div class="muted small" style="word-break:break-all">sec_uid: ${esc(u.sec_uid || "-")}</div>
+    <div class="desc">${esc(trunc(u.signature, 80) || "")}</div>
+    <div class="stats">${stats}</div>
+    ${u.sec_uid ? `<div class="dls" style="margin-top:6px"><button class="btn mini" data-copy="${esc(u.sec_uid)}">复制 sec_uid</button></div>` : ""}
+  </div>`;
+}
+
+/* ---- 直播 ---- */
+function liveCard(d) {
+  const maps = [];
+  const add = (name, obj) => { if (obj && typeof obj === "object") for (const [k, v] of Object.entries(obj)) if (v) maps.push([`${name} · ${k}`, v]); };
+  add("FLV", d.flv_pull_url); add("HLS", d.hls_pull_url_map); add("FLV", d.flv_pull_url_map);
+  const links = maps.length
+    ? `<div class="live-urls">${maps.map(([k, v]) => `<div class="dls"><span class="badge">${esc(k)}</span><a href="${esc(v)}" target="_blank" rel="noopener" style="word-break:break-all">${esc(trunc(v, 70))}</a><button class="btn mini" data-copy="${esc(v)}">复制</button></div>`).join("")}</div>`
+    : `<div class="muted small">响应中未发现拉流地址字段（可能未开播或字段变化），请切换 JSON 视图查看原始数据</div>`;
+  return `<div class="live-card"><div class="row"><b>📺 ${esc(d.nickname || d.title || "直播间")}</b>${d.status !== undefined ? `<span class="badge">状态 ${esc(d.status)}</span>` : ""}</div>${links}</div>`;
+}
+
+/* ---- 通用数据识别渲染 ---- */
+function classifyRender(list) {
+  if (!Array.isArray(list) || !list.length) return null;
+  const first = list[0] || {};
+  if (first.flv_pull_url || first.hls_pull_url_map) return liveCard(first);
+  if (first.cid && first.text !== undefined) return commentsHtml(list);
+  if (first.sec_uid && first.signature !== undefined && first.digg_count === undefined) return `<div class="grid">${list.map(userCard).join("")}</div>`;
+  if (first.id && (first.desc !== undefined || first.downloads)) return worksHtml(list);
+  return null;
+}
+
+/* ================= 模块逻辑 ================= */
+
+/* ---- 分享解析 ---- */
+$("#share-go").onclick = async () => {
+  const text = $("#share-text").value.trim();
+  if (!text) return setStatus("✖ 请输入分享文本", "err");
+  const p = state.platform.share || "douyin";
+  const r = await api(`/${p}/share`, { body: { text } });
+  const url = r.json?.url;
+  setResult("share-result", {
+    html: url
+      ? `<div class="dls"><span class="badge">完整链接</span><a href="${esc(url)}" target="_blank" rel="noopener" style="word-break:break-all">${esc(url)}</a><button class="btn mini" data-copy="${esc(url)}">复制</button></div>`
+      : `<div class="empty">${esc(r.json?.message || "解析失败")}</div>`,
+    json: JSON.stringify(r.json, null, 2),
+    countText: url ? "解析成功" : "",
+  });
+};
+
+/* ---- 单作品详情 ---- */
+$("#detail-go").onclick = async () => {
+  const id = $("#detail-id").value.trim();
+  if (!id) return setStatus("✖ 请输入作品 ID", "err");
+  const p = state.platform.detail || "douyin";
+  const body = { detail_id: id, cookie: val("detail-cookie"), proxy: val("detail-proxy"), source: val("detail-source") };
+  const r = await api(`/${p}/detail`, { body });
+  const data = r.json?.data;
+  setResult("detail-result", {
+    html: data ? (classifyRender([data]) || `<pre class="json">${esc(JSON.stringify(data, null, 2))}</pre>`) : `<div class="empty">${esc(r.json?.message || "获取失败")}</div>`,
+    json: JSON.stringify(r.json, null, 2),
+    countText: data ? `作品 ID: ${data.id || id}` : "",
+  });
+};
+
+/* ---- 账号作品 ---- */
+$("#account-go").onclick = async () => {
+  const sec = $("#account-sec").value.trim();
+  if (!sec) return setStatus("✖ 请输入 sec_user_id / secUid", "err");
+  const p = state.platform.account || "douyin";
+  const body = {
+    sec_user_id: sec,
+    tab: $("#account-tab").value,
+    earliest: val("account-earliest"), latest: val("account-latest"),
+    pages: numOrNull("account-pages"), cursor: val("account-cursor"), count: numOrNull("account-count"),
+    cookie: val("account-cookie"), proxy: val("account-proxy"), source: val("account-source"),
+  };
+  for (const k of Object.keys(body)) if (body[k] === null || body[k] === false) delete body[k];
+  const r = await api(`/${p}/account`, { body });
+  const data = r.json?.data;
+  const list = Array.isArray(data) ? data : [];
+  setResult("account-result", {
+    html: list.length ? worksHtml(list) : `<div class="empty">${esc(r.json?.message || "无数据")}</div>`,
+    json: JSON.stringify(r.json, null, 2),
+    countText: `共 ${list.length} 个作品`,
+  });
+};
+
+/* ---- 合集 ---- */
+$("#mix-go").onclick = async () => {
+  const p = state.platform.mix || "douyin";
+  const body = {
+    mix_id: val("mix-id"), detail_id: val("mix-detail"),
+    cursor: val("mix-cursor"), count: numOrNull("mix-count"),
+    cookie: val("mix-cookie"), proxy: val("mix-proxy"), source: val("mix-source"),
+  };
+  if (p === "tiktok") delete body.detail_id;
+  if (!body.mix_id && !body.detail_id) return setStatus("✖ mix_id 与 detail_id 至少填一个", "err");
+  for (const k of Object.keys(body)) if (body[k] === null || body[k] === false) delete body[k];
+  const r = await api(`/${p}/mix`, { body });
+  const data = r.json?.data;
+  const list = Array.isArray(data) ? data : [];
+  setResult("mix-result", {
+    html: list.length ? worksHtml(list) : `<div class="empty">${esc(r.json?.message || "无数据")}</div>`,
+    json: JSON.stringify(r.json, null, 2),
+    countText: `共 ${list.length} 个作品`,
+  });
+};
+
+/* ---- 评论 ---- */
+$("#comment-go").onclick = async () => {
+  const id = $("#comment-id").value.trim();
+  if (!id) return setStatus("✖ 请输入作品 ID", "err");
+  const body = {
+    detail_id: id,
+    pages: numOrNull("comment-pages"), count: numOrNull("comment-count"),
+    count_reply: numOrNull("comment-count-reply"), reply: val("comment-reply"),
+    cursor: val("comment-cursor"), cookie: val("comment-cookie"), proxy: val("comment-proxy"), source: val("comment-source"),
+  };
+  for (const k of Object.keys(body)) if (body[k] === null || body[k] === false) delete body[k];
+  const r = await api("/douyin/comment", { body });
+  const list = Array.isArray(r.json?.data) ? r.json.data : [];
+  setResult("comment-result", {
+    html: list.length ? commentsHtml(list) : `<div class="empty">${esc(r.json?.message || "无评论数据")}</div>`,
+    json: JSON.stringify(r.json, null, 2),
+    countText: `共 ${list.length} 条评论`,
+  });
+};
+
+/* 评论 → 查看回复（事件委托） */
+$("#comment-result .result-body").addEventListener("click", async e => {
+  const b = e.target.closest("[data-reply]");
+  if (!b) return;
+  const item = b.closest(".comment");
+  const cid = item.dataset.cid;
+  const box = item.querySelector(".replies");
+  if (box.dataset.loaded) { box.style.display = box.style.display === "none" ? "" : "none"; return; }
+  b.disabled = true; b.textContent = "加载中…";
+  const body = { detail_id: $("#comment-id").value.trim(), comment_id: cid, cookie: val("comment-cookie"), proxy: val("comment-proxy") };
+  for (const k of Object.keys(body)) if (body[k] === null) delete body[k];
+  const r = await api("/douyin/reply", { body });
+  const list = Array.isArray(r.json?.data) ? r.json.data : [];
+  box.innerHTML = list.length ? commentsHtml(list) : `<div class="muted small">${esc(r.json?.message || "无回复数据")}</div>`;
+  box.dataset.loaded = "1";
+  b.disabled = false; b.textContent = "收起回复";
+});
+
+/* ---- 搜索 ---- */
+$("#search-go").onclick = async () => {
+  const kw = $("#search-keyword").value.trim();
+  if (!kw) return setStatus("✖ 请输入关键词", "err");
+  const t = $("#search-type").value;
+  const body = {
+    keyword: kw,
+    pages: numOrNull("search-pages"), offset: numOrNull("search-offset"), count: numOrNull("search-count"),
+    cookie: val("search-cookie"), proxy: val("search-proxy"), source: val("search-source"),
+  };
+  if (["general", "video"].includes(t)) {
+    Object.assign(body, { sort_type: numOrNull("search-sort"), publish_time: numOrNull("search-ptime"), duration: numOrNull("search-duration"), search_range: numOrNull("search-range") });
+  }
+  if (t === "general") body.content_type = numOrNull("search-ctype");
+  if (t === "user") Object.assign(body, { douyin_user_fans: numOrNull("search-fans"), douyin_user_type: numOrNull("search-utype") });
+  for (const k of Object.keys(body)) if (body[k] === null || body[k] === false) delete body[k];
+  const r = await api(`/douyin/search/${t}`, { body });
+  const list = Array.isArray(r.json?.data) ? r.json.data : [];
+  const rendered = list.length ? classifyRender(list) : null;
+  setResult("search-result", {
+    html: rendered || (list.length ? `<pre class="json">${esc(JSON.stringify(list, null, 2))}</pre>` : `<div class="empty">${esc(r.json?.message || "搜索结果为空")}</div>`),
+    json: JSON.stringify(r.json, null, 2),
+    countText: `共 ${list.length} 条结果 · ${t}`,
+  });
+};
+
+/* ---- 直播 ---- */
+$("#live-go").onclick = async () => {
+  const p = state.platform.live || "douyin";
+  const body = p === "douyin"
+    ? { web_rid: val("live-webrid"), cookie: val("live-cookie"), proxy: val("live-proxy"), source: val("live-source") }
+    : { room_id: val("live-roomid"), cookie: val("live-cookie"), proxy: val("live-proxy"), source: val("live-source") };
+  if (p === "douyin" && !body.web_rid) return setStatus("✖ 请输入 web_rid", "err");
+  if (p === "tiktok" && !body.room_id) return setStatus("✖ 请输入 room_id", "err");
+  for (const k of Object.keys(body)) if (body[k] === null || body[k] === false) delete body[k];
+  const r = await api(`/${p}/live`, { body });
+  const data = r.json?.data;
+  setResult("live-result", {
+    html: data ? (classifyRender([data]) || `<pre class="json">${esc(JSON.stringify(data, null, 2))}</pre>`) : `<div class="empty">${esc(r.json?.message || "获取失败")}</div>`,
+    json: JSON.stringify(r.json, null, 2),
+    countText: data ? "获取成功" : "",
+  });
+};
+
+/* ================= 全局配置 ================= */
+const SETTING_SKIP = { owner_url_tiktok: true };   // 该字段后端固定为 null
+function renderSettings(cfg) {
+  const body = $("#settings-body");
+  const rows = Object.entries(cfg).filter(([k]) => !SETTING_SKIP.has(k)).map(([k, v]) => {
+    let input;
+    if (typeof v === "boolean") {
+      input = `<label class="check"><input type="checkbox" data-key="${esc(k)}" ${v ? "checked" : ""}>${v ? "开启" : "关闭"}</label>`;
+    } else if (typeof v === "number") {
+      input = `<input type="number" data-key="${esc(k)}" value="${esc(v)}">`;
+    } else if (typeof v === "string") {
+      input = `<input data-key="${esc(k)}" value="${esc(v)}">`;
+    } else {
+      input = `<textarea data-key="${esc(k)}" data-json="1" rows="3">${esc(JSON.stringify(v, null, 2))}</textarea>`;
+    }
+    return `<div class="set-row"><label>${esc(k)}</label><div>${input}</div></div>`;
+  }).join("");
+  body.innerHTML = rows || `<div class="empty">配置为空</div>`;
+  body.addEventListener("change", () => $("#settings-save").disabled = false);
+}
+
+async function loadSettings() {
+  const r = await api("/settings", { method: "GET", record: false });
+  if (r.json && typeof r.json === "object" && !r.json.message) {
+    state.settings = r.json;
+    renderSettings(r.json);
+  } else {
+    $("#settings-body").innerHTML = `<div class="empty">${esc(r.json?.detail || r.json?.message || "读取失败")}</div>`;
+  }
+}
+$("#settings-load").onclick = loadSettings;
+
+$("#settings-save").onclick = async () => {
+  if (!state.settings) return;
+  const patch = {};
+  $$("#settings-body [data-key]").forEach(el => {
+    const k = el.dataset.key;
+    const orig = state.settings[k];
+    let nv;
+    if (el.type === "checkbox") nv = el.checked;
+    else if (el.dataset.json) { try { nv = JSON.parse(el.value); } catch { setStatus(`✖ 字段 ${k} 不是合法 JSON`, "err"); throw new Error("bad json"); } }
+    else if (el.type === "number") nv = Number(el.value);
+    else nv = el.value;
+    if (JSON.stringify(nv) !== JSON.stringify(orig)) patch[k] = nv;
+  });
+  if (!Object.keys(patch).length) return setStatus("没有修改任何字段", "ok");
+  const r = await api("/settings", { body: patch });
+  if (r.ok && r.json && !r.json.message) {
+    state.settings = r.json;
+    renderSettings(r.json);
+    $("#settings-save").disabled = true;
+  }
+};
+
+/* ================= 请求历史 ================= */
+function pushHistory(path, method, req, res) {
+  state.history.unshift({ time: new Date().toLocaleString("zh-CN", { hour12: false }), path, method, req, message: res.message ?? res.detail ?? "", res });
+  if (state.history.length > 50) state.history.length = 50;
+  localStorage.setItem("ttdw_history", JSON.stringify(state.history));
+}
+function renderHistory() {
+  const body = $("#history-body");
+  if (!state.history.length) { body.innerHTML = `<div class="empty">暂无历史记录</div>`; return; }
+  body.innerHTML = state.history.map((h, i) => `
+    <div class="hist">
+      <div class="head">
+        <span class="muted">${esc(h.time)}</span>
+        <span class="badge">${esc(h.method)}</span>
+        <span class="path">${esc(h.path)}</span>
+        <span class="muted">${esc(trunc(h.message, 30))}</span>
+        <span style="flex:1"></span>
+        <button class="btn mini" data-expand="${i}">展开</button>
+        <button class="btn mini" data-rerun="${i}">重发</button>
+      </div>
+      <pre class="json" data-pre="${i}">${esc(JSON.stringify({ request: h.req, response: h.res }, null, 2))}</pre>
+    </div>`).join("");
+}
+$("#history-body").addEventListener("click", async e => {
+  const ex = e.target.closest("[data-expand]");
+  const rr = e.target.closest("[data-rerun]");
+  if (ex) {
+    const pre = document.querySelector(`[data-pre="${ex.dataset.expand}"]`);
+    pre.style.display = pre.style.display === "block" ? "none" : "block";
+  } else if (rr) {
+    const h = state.history[Number(rr.dataset.rerun)];
+    if (!h) return;
+    const r = await api(h.path, { method: h.method, body: h.req && Object.keys(h.req).length ? h.req : null });
+    setStatus(r.ok ? "✔ 重发成功" : "✖ 重发失败", r.ok ? "ok" : "err");
+  }
+});
+$("#history-clear").onclick = () => { state.history = []; localStorage.removeItem("ttdw_history"); renderHistory(); setStatus("历史已清空", "ok"); };
+
+/* ================= 启动 ================= */
+testConnection();
+</script>
+</body>
+</html>
