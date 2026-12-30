@@ -590,13 +590,18 @@ document.addEventListener("click", e => {
 });
 
 /* ---- 作品卡片 ---- */
+/* encodeURIComponent 遇到孤立代理字符（抖音特殊 emoji）会抛 URI malformed，降级为剔除代理字符 */
+function uriComp(s) {
+  try { return encodeURIComponent(s); }
+  catch { return encodeURIComponent(String(s).replace(/[\uD800-\uDFFF]/g, "")); }
+}
 function downloadHref(w) {
   const dl = urls(w.downloads);
   const u = dl[0] || "";
   const isVideo = !w.type || String(w.type).includes("视频") || u.includes(".mp4");
   const ext = isVideo ? ".mp4" : (u.includes(".jpeg") || u.includes(".jpg") || w.type && String(w.type).includes("图") ? ".jpeg" : ".bin");
   const base = trunc((w.desc || w.id || "download").replace(/[\\/:*?"<>|\s]+/g, "_"), 40);
-  return `/web/download?u=${encodeURIComponent(u)}&name=${encodeURIComponent(base + ext)}`;
+  return `/web/download?u=${uriComp(u)}&name=${uriComp(base + ext)}`;
 }
 function workCard(w) {
   const cover = w.static_cover || w.dynamic_cover || "";
@@ -831,7 +836,7 @@ $("#live-go").onclick = async () => {
 };
 
 /* ================= 全局配置 ================= */
-const SETTING_SKIP = { owner_url_tiktok: true, cookie: true, cookie_tiktok: true, browser_info: true, browser_info_tiktok: true };  // 凭证类字段由「登录凭证」面板管理
+const SETTING_SKIP = new Set(["owner_url_tiktok", "cookie", "cookie_tiktok", "browser_info", "browser_info_tiktok"]);  // 凭证类字段由「登录凭证」面板管理
 const cookieText = c => (c && typeof c === "object") ? Object.entries(c).map(([k, v]) => `${k}=${v}`).join("; ") : (c || "");
 function fillCreds(cfg) {
   $("#cred-cookie-dy").value = cookieText(cfg.cookie);
@@ -905,13 +910,12 @@ $("#settings-save").onclick = async () => {
     /* 原项目 POST /settings 只更新内存不落盘（重启丢失），
        通过 serve.py 内部端点把配置持久化到 settings.json */
     const p = await api("/web/persist-settings", { body: payload, record: false });
-    const cookieChanged = "cookie" in patch || "cookie_tiktok" in patch;
-    setStatus(
-      cookieChanged
-        ? `✔ 已保存${p.ok ? "并持久化" : "（⚠ 持久化失败: " + (p.json?.message || "未知错误") + "）"}。签名参数（msToken/ttwid）最长需 15 分钟自动刷新，重启容器可立即生效`
-        : `✔ 已保存${p.ok ? "并持久化" : ""}`,
-      cookieChanged ? "err" : "ok",
-    );
+    if (p.json?.restarting) {
+      setStatus("✔ 凭证已保存，服务正在自动重启以刷新签名参数（约 5 秒生效），请稍候再查询", "ok");
+      setTimeout(() => { loadSettings(); setStatus("✔ 服务已重启完成，新凭证已生效", "ok"); }, 8000);
+    } else {
+      setStatus(`✔ 已保存${p.ok ? "并持久化" : p.ok === false ? "（⚠ 持久化失败: " + (p.json?.message || "未知错误") + "）" : ""}`, "ok");
+    }
   }
 };
 

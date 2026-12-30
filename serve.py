@@ -14,7 +14,9 @@ JoeanAmier/TikTokDownloader 的 Web API 服务（Docker API 模式，默认 127.
 
 import json
 import os
+import signal
 import sys
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -120,6 +122,42 @@ class Handler(BaseHTTPRequestHandler):
                 result[key.strip()] = v.strip()
         return result
 
+    @staticmethod
+    def _norm_cred(value):
+        """规范化凭证用于变更对比：字典按 key 排序后取键值对"""
+        if isinstance(value, dict):
+            return sorted(value.items())
+        return str(value or "").strip()
+
+    _restart_pending = False
+
+    @classmethod
+    def _restart_upstream(cls):
+        """kill 原项目主进程，entrypoint 守护循环会在 2 秒后自动拉起。
+
+        背景：API 模式保存 Cookie 后签名参数（msToken/ttwid）仍是旧值，
+        最长要等 15 分钟才自动刷新；重启进程可立即用新 Cookie 重新生成。
+        """
+        try:
+            pid = int(Path("/tmp/main.pid").read_text().strip())
+            os.kill(pid, signal.SIGTERM)
+        except (OSError, ValueError):
+            pass
+
+    @classmethod
+    def _schedule_restart(cls):
+        if cls._restart_pending:
+            return
+        cls._restart_pending = True
+
+        def do_restart():
+            try:
+                cls._restart_upstream()
+            finally:
+                threading.Timer(5, setattr, args=(cls, "_restart_pending", False)).start()
+
+        threading.Timer(1.5, do_restart).start()
+
     def persist_settings(self):
         """把配置写入 settings.json 持久化。
 
@@ -140,6 +178,18 @@ class Handler(BaseHTTPRequestHandler):
         for key in ("cookie", "cookie_tiktok"):
             if key in data:
                 data[key] = self.cookie_to_dict(data[key]) if data[key] else ""
+        # 记录落盘前的登录凭证，用于判断是否需要重启刷新签名参数
+        old_creds = {}
+        try:
+            if SETTINGS_PATH.exists():
+                current = json.loads(SETTINGS_PATH.read_text(encoding="utf-8-sig"))
+                if isinstance(current, dict):
+                    old_creds = {k: self._norm_cred(current.get(k)) for k in ("cookie", "cookie_tiktok")}
+        except (OSError, json.JSONDecodeError):
+            current = None
+        else:
+            if not isinstance(current, dict):
+                current = None
         try:
             if SETTINGS_PATH.exists():
                 current = json.loads(SETTINGS_PATH.read_text(encoding="utf-8-sig"))
@@ -158,7 +208,21 @@ class Handler(BaseHTTPRequestHandler):
         except OSError as e:
             self.reply(500, {"message": f"写入 settings.json 失败: {e}"})
             return
-        self.reply(200, {"message": "配置已持久化到 settings.json"})
+        # 登录凭证发生变更 -> 重启原项目进程，立即用新 Cookie 生成签名参数
+        if old_creds:
+            restarting = any(
+                self._norm_cred(data.get(k)) != old for k, old in old_creds.items()
+            )
+        else:
+            # 首次落盘（磁盘上没有旧凭证）：提交了非空凭证即视为变更
+            restarting = bool(data.get("cookie") or data.get("cookie_tiktok"))
+        if restarting:
+            self._schedule_restart()
+        self.reply(200, {
+            "message": "配置已持久化到 settings.json"
+            + ("，检测到登录凭证变更，服务正在自动重启（约 5 秒后生效）" if restarting else ""),
+            "restarting": restarting,
+        })
 
     # ---------- 媒体代理下载 ----------
 
@@ -219,12 +283,16 @@ class Handler(BaseHTTPRequestHandler):
     # ---------- 分发 ----------
 
     def dispatch(self):
-        if self.path.startswith("/api/"):
-            self.proxy()
-        elif self.path.startswith("/web/persist-settings") and self.command == "POST":
+        if self.path.startswith("/api/web/"):
+            # serve.py 自有端点也接受 /api/web/ 前缀（前端 api() 统一加 /api 前缀），
+            # 剥掉前缀后交给本地路由，避免被代理到上游导致 404
+            self.path = self.path[len("/api"):]
+        if self.path.startswith("/web/persist-settings") and self.command == "POST":
             self.persist_settings()
         elif self.path.startswith("/web/download") and self.command == "GET":
             self.download_media()
+        elif self.path.startswith("/api/"):
+            self.proxy()
         elif self.command == "GET":
             self.serve_static()
         else:
