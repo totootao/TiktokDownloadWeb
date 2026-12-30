@@ -33,18 +33,28 @@
 
 ### 方式一：Docker 镜像（推荐，开箱即用）
 
-镜像 `totootao/tiktokdownloadweb` 基于原版官方镜像 `joeanamier/tiktok-downloader` 构建，内置 Web 控制台，启动即自动进入 Web API 模式并运行控制台：
+镜像 `totootao/tiktokdownloadweb` 基于原版官方镜像 `joeanamier/tiktok-downloader` 构建，内置 Web 控制台，启动即自动进入 Web API 模式并运行控制台。
+
+**配置目录与下载目录已分离**，可分别挂载持久化：
+
+| 目录 | 内容 |
+|---|---|
+| `/app/Volume` | 配置（settings.json + DouK-Downloader.db 数据库），代码固定不可改 |
+| `/app/Downloads` | 下载的作品文件（通过预置 `root` 参数实现分离，可用 `TTDW_DOWNLOAD_DIR` 环境变量自定义路径） |
 
 ```bash
 docker run -d --name tiktokdownloadweb \
   -p 8080:8080 \
-  -v douk-volume:/app/Volume \
+  -v douk-config:/app/Volume \
+  -v douk-downloads:/app/Downloads \
   totootao/tiktokdownloadweb:latest
 ```
 
 启动后访问 `http://127.0.0.1:8080` 即可使用控制台（API 本体仍在 5555 端口，可按需映射）。
 
-> 原版镜像更新时，重新构建本镜像即可同步更新（GitHub Actions 自动构建）。
+> - 首次启动会自动预置配置；旧版本升级（卷中已有 settings.json 且 root 为空）会自动迁移到独立下载目录
+> - 下载子目录结构仍遵循 `root/folder_name` 规则（默认 `/app/Downloads/Download`，可在 Web 控制台「全局配置」中调整 folder_name）
+> - 原版镜像更新时，重新构建本镜像即可同步更新（GitHub Actions 自动构建）
 
 ### 方式二：本地 serve.py（不使用 Docker）
 

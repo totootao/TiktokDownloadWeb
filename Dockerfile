@@ -16,6 +16,8 @@ RUN chmod +x /app/entrypoint.sh
 # 5555: 原项目 Web API  8080: Web 控制台
 EXPOSE 5555 8080
 
+# 配置目录（settings.json + 配置数据库）与下载目录分离，可分别挂载
 VOLUME /app/Volume
+VOLUME /app/Downloads
 
 ENTRYPOINT ["/app/entrypoint.sh"]

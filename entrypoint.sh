@@ -1,8 +1,31 @@
 #!/bin/sh
 # TiktokDownloadWeb 容器入口
-# 1. 后台启动原项目：管道注入 (语言选择 -> 免责声明确认 -> 菜单选项 7 Web API 模式)
+# 1. 预置/迁移配置：下载目录(/app/Downloads)与配置目录(/app/Volume)分离
+# 2. 后台启动原项目：管道注入 (语言选择 -> 免责声明确认 -> 菜单选项 7 Web API 模式)
 #    无效输入会被主菜单循环忽略，因此首启/重启两种状态均可靠
-# 2. 前台启动 Web 控制台：反向代理 /api -> 127.0.0.1:5555，页面监听 8080
+# 3. 前台启动 Web 控制台：反向代理 /api -> 127.0.0.1:5555，页面监听 8080
+
+DOWNLOAD_DIR="${TTDW_DOWNLOAD_DIR:-/app/Downloads}"
+
+mkdir -p /app/Volume "$DOWNLOAD_DIR"
+
+# settings.json 处理：
+#   不存在  -> 预置最小配置（Settings.read() 会自动补全其余默认项）
+#   存在且 root 为空 -> 迁移为独立下载目录（配置库始终留在 /app/Volume）
+python - "$DOWNLOAD_DIR" <<'EOF'
+import json, sys, pathlib
+path = pathlib.Path("/app/Volume/settings.json")
+root = sys.argv[1]
+if path.exists():
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not data.get("root"):
+        data["root"] = root
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=4), encoding="utf-8")
+        print(f"[TiktokDownloadWeb] 已将下载目录(root)设置为 {root}")
+else:
+    path.write_text(json.dumps({"root": root}), encoding="utf-8")
+    print(f"[TiktokDownloadWeb] 已创建预置配置: 下载目录={root}")
+EOF
 
 printf '1\nYES\n7\n' | python main.py &
 
@@ -15,4 +38,5 @@ while [ "$i" -lt 60 ]; do
 done
 
 echo "[TiktokDownloadWeb] Web 控制台启动: http://127.0.0.1:8080"
+echo "[TiktokDownloadWeb] 配置目录: /app/Volume | 下载目录: $DOWNLOAD_DIR"
 exec python /app/web/serve.py http://127.0.0.1:5555 8080
