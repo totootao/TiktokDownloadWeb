@@ -29,30 +29,34 @@
 浏览器有 CORS 限制，而原项目 FastAPI 未开启跨域头，因此直接双击打开 HTML 无法访问 API。
 `serve.py`（纯 Python 标准库，零依赖）负责：托管静态页面 + 把 `/api/*` 反向代理到上游 API。
 
-## 使用步骤
+## 使用方式
 
-### 1. 启动原项目 API 模式（Docker）
+### 方式一：Docker 镜像（推荐，开箱即用）
 
-按原项目文档启动 Docker 并进入 Web API 模式（监听 `5555` 端口），参考：
-https://github.com/JoeanAmier/TikTokDownloader/blob/master/docs/Docker%E9%83%A8%E7%BD%B2%E6%95%99%E7%A8%8B.md
-
-### 2. 启动本控制台
+镜像 `totootao/tiktokdownloadweb` 基于原版官方镜像 `joeanamier/tiktok-downloader` 构建，内置 Web 控制台，启动即自动进入 Web API 模式并运行控制台：
 
 ```bash
-python serve.py                        # 默认上游 http://127.0.0.1:5555，页面端口 8080
-python serve.py http://127.0.0.1:5555 9000   # 自定义上游与端口
+docker run -d --name tiktokdownloadweb \
+  -p 8080:8080 \
+  -v douk-volume:/app/Volume \
+  totootao/tiktokdownloadweb:latest
 ```
 
-### 3. 打开页面
+启动后访问 `http://127.0.0.1:8080` 即可使用控制台（API 本体仍在 5555 端口，可按需映射）。
 
-浏览器访问 `http://127.0.0.1:8080`，点击「测试连接」确认 API 正常后即可使用。
+> 原版镜像更新时，重新构建本镜像即可同步更新（GitHub Actions 自动构建）。
+
+### 方式二：本地 serve.py（不使用 Docker）
 
 ## 目录结构
 
 ```
 TiktokDownloadWeb/
-├── index.html   # 完整控制台界面（HTML+CSS+JS 单文件）
-├── serve.py     # 零依赖启动器：静态托管 + API 反向代理
+├── index.html                        # 完整控制台界面（HTML+CSS+JS 单文件）
+├── serve.py                          # 零依赖启动器：静态托管 + API 反向代理
+├── Dockerfile                        # 基于原版镜像叠加构建
+├── entrypoint.sh                     # 容器入口：自动进入 API 模式 + 启动控制台
+├── .github/workflows/docker-publish.yml  # CI：自动构建并推送 Docker Hub
 └── README.md
 ```
 
