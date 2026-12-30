@@ -27,7 +27,26 @@ else:
     print(f"[TiktokDownloadWeb] 已创建预置配置: 下载目录={root}")
 EOF
 
-printf '1\nYES\n7\n' | python main.py &
+# 启动注入序列：按数据库中的免责声明状态自适应
+#   已接受(Disclaimer=1) -> 仅注入 7 进入 Web API 模式，避免误触菜单 1 的 Cookie 提问
+#   未接受(首次启动)     -> 注入 1(简体中文) -> YES(免责声明) -> 7(Web API 模式)
+if python - <<'EOF' 2>/dev/null
+import sqlite3, pathlib
+db = pathlib.Path("/app/Volume/DouK-Downloader.db")
+if not db.exists():
+    raise SystemExit(1)
+con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+row = con.execute("SELECT VALUE FROM config_data WHERE NAME='Disclaimer'").fetchone()
+con.close()
+raise SystemExit(0 if row and row[0] else 1)
+EOF
+then
+    echo "[TiktokDownloadWeb] 免责声明已接受，直接进入 Web API 模式"
+    printf '7\n' | python main.py &
+else
+    echo "[TiktokDownloadWeb] 首次启动：自动选择语言并接受免责声明"
+    printf '1\nYES\n7\n' | python main.py &
+fi
 
 # 等待原项目 API 服务就绪（最长 60 秒），期间 Web 控制台对 /api 的请求会得到 502 提示
 i=0

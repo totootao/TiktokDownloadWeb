@@ -13,6 +13,7 @@ JoeanAmier/TikTokDownloader 的 Web API 服务（Docker API 模式，默认 127.
 """
 
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -22,6 +23,8 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_UPSTREAM = "http://127.0.0.1:5555"
 DEFAULT_PORT = 8080
+# settings.json 路径（容器内为 /app/Volume/settings.json；本地模式可用环境变量覆盖）
+SETTINGS_PATH = Path(os.environ.get("TTDW_SETTINGS_PATH", "/app/Volume/settings.json"))
 
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -92,11 +95,70 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
 
+    # ---------- 配置持久化 ----------
+
+    @staticmethod
+    def cookie_to_dict(value):
+        """把 Cookie 字符串解析为字典（与原项目 save_cookie 的存储格式一致）"""
+        if isinstance(value, dict):
+            return value
+        result = {}
+        for pair in str(value).split(";"):
+            pair = pair.strip()
+            if not pair or "=" not in pair:
+                continue
+            key, _, v = pair.partition("=")
+            if key.strip():
+                result[key.strip()] = v.strip()
+        return result
+
+    def persist_settings(self):
+        """把配置写入 settings.json 持久化。
+
+        背景：原项目 API 模式的 POST /settings 只更新内存，不写 settings.json
+        （终端模式才会持久化），重启后 Cookie 等配置全部丢失。
+        本端点作为补充：前端保存成功后调用，把全量配置落盘。
+        """
+        length = int(self.headers.get("Content-Length", 0) or 0)
+        try:
+            data = json.loads(self.rfile.read(length) or b"{}")
+        except json.JSONDecodeError:
+            self.reply(400, {"message": "请求体不是合法 JSON"})
+            return
+        if not isinstance(data, dict):
+            self.reply(400, {"message": "请求体必须是配置对象"})
+            return
+        # cookie 类字段统一存为字典格式（与原项目终端模式的存储格式一致）
+        for key in ("cookie", "cookie_tiktok"):
+            if key in data:
+                data[key] = self.cookie_to_dict(data[key]) if data[key] else ""
+        try:
+            if SETTINGS_PATH.exists():
+                current = json.loads(SETTINGS_PATH.read_text(encoding="utf-8-sig"))
+                if isinstance(current, dict):
+                    # 仅补充 settings.json 中前端未返回的键，提交值始终优先
+                    data = {**current, **data}
+                    # GET /settings 不返回 browser_info（为 null），
+                    # 空值时保留磁盘上的浏览器指纹配置，避免被 {} 覆盖
+                    for key in ("browser_info", "browser_info_tiktok"):
+                        if not data.get(key):
+                            data[key] = current.get(key, {})
+            SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+            SETTINGS_PATH.write_text(
+                json.dumps(data, ensure_ascii=False, indent=4), encoding="utf-8"
+            )
+        except OSError as e:
+            self.reply(500, {"message": f"写入 settings.json 失败: {e}"})
+            return
+        self.reply(200, {"message": "配置已持久化到 settings.json"})
+
     # ---------- 分发 ----------
 
     def dispatch(self):
         if self.path.startswith("/api/"):
             self.proxy()
+        elif self.path.startswith("/web/persist-settings") and self.command == "POST":
+            self.persist_settings()
         elif self.command == "GET":
             self.serve_static()
         else:

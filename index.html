@@ -781,9 +781,10 @@ $("#live-go").onclick = async () => {
 
 /* ================= 全局配置 ================= */
 const SETTING_SKIP = { owner_url_tiktok: true, cookie: true, cookie_tiktok: true, browser_info: true, browser_info_tiktok: true };  // 凭证类字段由「登录凭证」面板管理
+const cookieText = c => (c && typeof c === "object") ? Object.entries(c).map(([k, v]) => `${k}=${v}`).join("; ") : (c || "");
 function fillCreds(cfg) {
-  $("#cred-cookie-dy").value = cfg.cookie || "";
-  $("#cred-cookie-tt").value = cfg.cookie_tiktok || "";
+  $("#cred-cookie-dy").value = cookieText(cfg.cookie);
+  $("#cred-cookie-tt").value = cookieText(cfg.cookie_tiktok);
   $("#cred-device-id").value = cfg.browser_info_tiktok?.device_id || "";
   $("#cred-webid").value = cfg.browser_info?.webid || "";
 }
@@ -850,6 +851,16 @@ $("#settings-save").onclick = async () => {
     state.settings = r.json;
     renderSettings(r.json);
     $("#settings-save").disabled = true;
+    /* 原项目 POST /settings 只更新内存不落盘（重启丢失），
+       通过 serve.py 内部端点把配置持久化到 settings.json */
+    const p = await api("/web/persist-settings", { body: payload, record: false });
+    const cookieChanged = "cookie" in patch || "cookie_tiktok" in patch;
+    setStatus(
+      cookieChanged
+        ? `✔ 已保存${p.ok ? "并持久化" : "（⚠ 持久化失败: " + (p.json?.message || "未知错误") + "）"}。签名参数（msToken/ttwid）最长需 15 分钟自动刷新，重启容器可立即生效`
+        : `✔ 已保存${p.ok ? "并持久化" : ""}`,
+      cookieChanged ? "err" : "ok",
+    );
   }
 };
 
