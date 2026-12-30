@@ -231,7 +231,7 @@ pre.json{background:var(--side);border-radius:8px;padding:12px;font:12px/1.5 ui-
     </div>
     <div class="result" id="account-result">
       <div class="result-bar"><span class="count"></span>
-        <button class="btn mini" id="account-dl-all" data-dl-all style="display:none">⬇ 一键下载全部</button>
+        <button class="btn mini" id="account-dl-all" data-dl-all style="display:none">⬇ 全部存到服务器</button>
         <div class="tabs"><button class="active" data-t="cards">卡片</button><button data-t="json">JSON</button></div>
       </div>
       <div class="result-body"><div class="empty">等待请求…</div></div>
@@ -264,7 +264,7 @@ pre.json{background:var(--side);border-radius:8px;padding:12px;font:12px/1.5 ui-
     </div>
     <div class="result" id="mix-result">
       <div class="result-bar"><span class="count"></span>
-        <button class="btn mini" id="mix-dl-all" data-dl-all style="display:none">⬇ 一键下载全部</button>
+        <button class="btn mini" id="mix-dl-all" data-dl-all style="display:none">⬇ 全部存到服务器</button>
         <div class="tabs"><button class="active" data-t="cards">卡片</button><button data-t="json">JSON</button></div>
       </div>
       <div class="result-body"><div class="empty">等待请求…</div></div>
@@ -561,32 +561,46 @@ function setResult(id, { html, json, countText, works }) {
   }
 }
 
-/* ---- 批量下载：逐个触发代理下载（浏览器原生多文件下载，首次需允许） ---- */
+/* ---- 批量保存到服务器：逐个调用 serve.py 后台下载，文件直接落到容器下载目录 ---- */
 async function batchDownload(id) {
   const works = results[id].works || [];
   const items = works.filter(w => urls(w.downloads).length);
   if (!items.length) return setStatus("✖ 没有可下载的作品", "err");
   const btn = results[id].root.querySelector("[data-dl-all]");
   if (btn) btn.disabled = true;
-  setStatus(`开始批量下载 ${items.length} 个作品（浏览器可能询问“允许下载多个文件”，请允许）`);
-  let done = 0;
-  for (const w of items) {
-    const a = document.createElement("a");
-    a.href = downloadHref(w);
-    a.download = "";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    done++;
-    setStatus(`📥 批量下载中 ${done}/${items.length}：${trunc(w.desc || w.id || "", 30)}`);
-    await new Promise(r => setTimeout(r, 700));
+  let ok = 0, fail = 0;
+  for (let i = 0; i < items.length; i++) {
+    const w = items[i];
+    setStatus(`📥 服务器下载中 ${i + 1}/${items.length}：${trunc(w.desc || w.id || "", 30)}`);
+    try {
+      const res = await fetch(downloadHref(w) + "&save=1");
+      const j = await res.json().catch(() => null);
+      if (res.ok) ok++;
+      else { fail++; setStatus(`✖ 保存失败：${j?.message || "HTTP " + res.status}`, "err"); }
+    } catch (e) { fail++; setStatus(`✖ 网络错误：${e.message}`, "err"); }
   }
-  setStatus(`✔ 批量下载已触发 ${done} 个文件，请查看浏览器下载列表`);
+  setStatus(`✔ 服务器下载完成：成功 ${ok} 个${fail ? `，失败 ${fail} 个` : ""}。文件已保存到容器下载目录（挂载点内的 /app/Downloads）`, ok ? "ok" : "err");
   if (btn) btn.disabled = false;
 }
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-dl-all]");
   if (b) batchDownload(b.closest(".result").id);
+});
+
+/* ---- 单曲保存到服务器 ---- */
+async function saveToServer(href, btn) {
+  if (btn) btn.disabled = true;
+  setStatus("⬇ 服务器下载中…");
+  try {
+    const res = await fetch(href);
+    const j = await res.json().catch(() => null);
+    setStatus(`${res.ok ? "✔" : "✖"} ${j?.message || "HTTP " + res.status}`, res.ok ? "ok" : "err");
+  } catch (e) { setStatus(`✖ 网络错误：${e.message}`, "err"); }
+  if (btn) btn.disabled = false;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-save]");
+  if (b) saveToServer(b.dataset.save, b);
 });
 
 /* ---- 作品卡片 ---- */
@@ -610,7 +624,7 @@ function workCard(w) {
     .map(([i, v]) => `<span>${i} ${fmtNum(v)}</span>`).join("");
   const tags = Array.isArray(w.tag) && w.tag.length ? `<div class="tags">${w.tag.filter(Boolean).map(t => `<span class="tag">#${esc(t)}</span>`).join("")}</div>` : "";
   const dls = dl.length ? `<div class="dls">
-    <a class="btn mini" href="${downloadHref(w)}" download>⬇ 下载</a>
+    <button class="btn mini" data-save="${esc(downloadHref(w) + "&save=1")}">⬇ 存服务器</button>
     ${dl.slice(0, 5).map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">地址${i + 1}</a>`).join("")}
     <button class="btn mini" data-copy="${esc(dl[0])}">复制直链</button></div>` : "";
   return `<div class="card">
@@ -721,8 +735,12 @@ $("#account-go").onclick = async () => {
   const r = await api(`/${p}/account`, { body });
   const data = r.json?.data;
   const list = Array.isArray(data) ? data : [];
+  /* 风控诊断：拿到作品但全部没有下载直链，通常是 Cookie 无效/未登录 */
+  const noDl = list.length && !list.some(w => urls(w.downloads).length);
   setResult("account-result", {
-    html: list.length ? worksHtml(list) : `<div class="empty">${esc(r.json?.message || "无数据")}</div>`,
+    html: list.length
+      ? worksHtml(list) + (noDl ? `<div class="empty">⚠ 拿到了作品但无下载直链：Cookie 无效或触发风控，请在「配置」页重新保存完整登录态 Cookie</div>` : "")
+      : `<div class="empty">${esc(r.json?.message || "无数据")}</div>`,
     json: JSON.stringify(r.json, null, 2),
     countText: `共 ${list.length} 个作品`,
     works: list,

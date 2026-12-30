@@ -232,15 +232,20 @@ class Handler(BaseHTTPRequestHandler):
     )
 
     def download_media(self):
-        """服务端代理下载：把 API 返回的无水印直链转流给浏览器。
+        """下载作品。
+
+        save=1：服务端后台下载到下载目录（/app/Downloads），返回 JSON 结果，
+                不经过浏览器——适合把作者全部作品批量存到服务器磁盘。
+        默认  ：代理转流给浏览器（保留兼容）。
 
         浏览器直连 CDN 会被 Referer/CORS 限制拦截，因此由 serve.py
-        附加 Referer/UA 头转发。仅允许项目 API 域名的直链（防 SSRF）。
+        附加 Referer/UA 头请求 CDN。仅允许项目 CDN 域名的直链（防 SSRF）。
         """
         from urllib.parse import parse_qs, unquote, urlparse
         qs = parse_qs(urlparse(self.path).query)
         url = unquote(qs.get("u", [""])[0])
         name = unquote(qs.get("name", [""])[0]).strip() or "download.mp4"
+        save = qs.get("save", [""])[0] in ("1", "true")
         if not url.startswith(("http://", "https://")):
             self.reply(400, {"message": "缺少或非法的下载地址参数 u"})
             return
@@ -253,13 +258,28 @@ class Handler(BaseHTTPRequestHandler):
             "Referer": "https://www.douyin.com/" if "douyin" in host or "zjcdn" in host else "https://www.tiktok.com/",
         })
         try:
-            resp = urllib.request.urlopen(req, timeout=30)
+            resp = urllib.request.urlopen(req, timeout=600)
         except urllib.error.HTTPError as e:
-            self.reply(e.code, {"message": f"CDN 返回错误: {e.code}"})
+            if save:
+                self.reply(e.code, {"message": f"CDN 返回错误: {e.code}"})
+            else:
+                self.reply(e.code, {"message": f"CDN 返回错误: {e.code}"})
             return
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
             self.reply(502, {"message": f"连接 CDN 失败: {e}"})
             return
+
+        if save:
+            try:
+                path = self.save_to_download_dir(resp, name)
+            except OSError as e:
+                self.reply(500, {"message": f"写入下载目录失败: {e}"})
+                return
+            finally:
+                resp.close()
+            self.reply(200, {"message": f"已保存到下载目录: {path.name}", "path": str(path)})
+            return
+
         # 文件名：Content-Disposition 同时提供 ASCII 回退与 UTF-8 编码名
         ascii_name = name.encode("ascii", "ignore").decode() or "download.mp4"
         utf8_name = name.replace('"', "")
@@ -279,6 +299,29 @@ class Handler(BaseHTTPRequestHandler):
             pass  # 客户端取消
         finally:
             resp.close()
+
+    @staticmethod
+    def save_to_download_dir(resp, name: str) -> Path:
+        """把 CDN 响应流写入下载目录，重名自动追加序号，返回实际保存路径"""
+        # 文件名清洗：去掉路径分隔符与非法字符，防止目录穿越
+        safe = "".join(c for c in name if c not in '/\\:*?"<>|').strip().lstrip(".") or "download.mp4"
+        target_dir = Path(os.environ.get("TTDW_DOWNLOAD_DIR", "/app/Downloads"))
+        target_dir.mkdir(parents=True, exist_ok=True)
+        stem, ext = Path(safe).stem or "download", Path(safe).suffix or ".mp4"
+        path = target_dir / f"{stem}{ext}"
+        n = 1
+        while path.exists():
+            path = target_dir / f"{stem}({n}){ext}"
+            n += 1
+        tmp = path.with_suffix(path.suffix + ".part")
+        with open(tmp, "wb") as f:
+            while chunk := resp.read(1 << 20):
+                f.write(chunk)
+        if tmp.stat().st_size == 0:
+            tmp.unlink()
+            raise OSError("CDN 返回了空文件")
+        tmp.replace(path)
+        return path
 
     # ---------- 分发 ----------
 

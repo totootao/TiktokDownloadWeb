@@ -67,4 +67,5 @@ done
 
 echo "[TiktokDownloadWeb] Web 控制台启动: http://127.0.0.1:8080"
 echo "[TiktokDownloadWeb] 配置目录: /app/Volume | 下载目录: $DOWNLOAD_DIR"
+export TTDW_DOWNLOAD_DIR="$DOWNLOAD_DIR"
 exec python /app/web/serve.py http://127.0.0.1:5555 8080
