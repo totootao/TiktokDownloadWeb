@@ -734,6 +734,8 @@ $("#mix-go").onclick = async () => {
   };
   if (p === "tiktok") delete body.detail_id;
   if (!body.mix_id && !body.detail_id) return setStatus("✖ mix_id 与 detail_id 至少填一个", "err");
+  if (/^MS4wLjAB/.test(body.mix_id) || /^MS4wLjAB/.test(body.detail_id))
+    return setStatus("✖ 检测到账号 sec_uid（MS4wLjAB 开头）：这是账号 ID 不是合集 ID。拉取账号作品请用「账号作品」页签；本页签请填合集链接或合集 mix_id", "err");
   for (const k of Object.keys(body)) if (body[k] === null || body[k] === false) delete body[k];
   const r = await api(`/${p}/mix`, { body });
   const data = r.json?.data;

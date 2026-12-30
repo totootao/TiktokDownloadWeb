@@ -42,6 +42,13 @@ class Handler(BaseHTTPRequestHandler):
     upstream = DEFAULT_UPSTREAM
     protocol_version = "HTTP/1.1"
 
+    def handle(self):
+        # 手机浏览器刷新/切换页面会中途断开连接，属正常现象，静默处理避免刷屏
+        try:
+            super().handle()
+        except (ConnectionResetError, BrokenPipeError, TimeoutError):
+            pass
+
     # ---------- 静态文件 ----------
 
     def serve_static(self):
