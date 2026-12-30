@@ -231,6 +231,7 @@ pre.json{background:var(--side);border-radius:8px;padding:12px;font:12px/1.5 ui-
     </div>
     <div class="result" id="account-result">
       <div class="result-bar"><span class="count"></span>
+        <button class="btn mini" id="account-dl-all" data-dl-all style="display:none">⬇ 一键下载全部</button>
         <div class="tabs"><button class="active" data-t="cards">卡片</button><button data-t="json">JSON</button></div>
       </div>
       <div class="result-body"><div class="empty">等待请求…</div></div>
@@ -263,6 +264,7 @@ pre.json{background:var(--side);border-radius:8px;padding:12px;font:12px/1.5 ui-
     </div>
     <div class="result" id="mix-result">
       <div class="result-bar"><span class="count"></span>
+        <button class="btn mini" id="mix-dl-all" data-dl-all style="display:none">⬇ 一键下载全部</button>
         <div class="tabs"><button class="active" data-t="cards">卡片</button><button data-t="json">JSON</button></div>
       </div>
       <div class="result-body"><div class="empty">等待请求…</div></div>
@@ -548,19 +550,64 @@ function renderResult(id) {
   if (r.mode === "json") { body.innerHTML = `<pre class="json">${esc(r.json || "无数据")}</pre>`; return; }
   body.innerHTML = r.cards || `<div class="empty">无数据</div>`;
 }
-function setResult(id, { html, json, countText }) {
-  Object.assign(results[id], { cards: html, json: json || "", countText: countText || "" });
+function setResult(id, { html, json, countText, works }) {
+  Object.assign(results[id], { cards: html, json: json || "", countText: countText || "", works: works || null });
   renderResult(id);
+  const btn = results[id].root.querySelector("[data-dl-all]");
+  if (btn) {
+    const has = works && works.some(w => urls(w.downloads).length);
+    btn.style.display = has ? "" : "none";
+    btn.disabled = false;
+  }
 }
 
+/* ---- 批量下载：逐个触发代理下载（浏览器原生多文件下载，首次需允许） ---- */
+async function batchDownload(id) {
+  const works = results[id].works || [];
+  const items = works.filter(w => urls(w.downloads).length);
+  if (!items.length) return setStatus("✖ 没有可下载的作品", "err");
+  const btn = results[id].root.querySelector("[data-dl-all]");
+  if (btn) btn.disabled = true;
+  setStatus(`开始批量下载 ${items.length} 个作品（浏览器可能询问“允许下载多个文件”，请允许）`);
+  let done = 0;
+  for (const w of items) {
+    const a = document.createElement("a");
+    a.href = downloadHref(w);
+    a.download = "";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    done++;
+    setStatus(`📥 批量下载中 ${done}/${items.length}：${trunc(w.desc || w.id || "", 30)}`);
+    await new Promise(r => setTimeout(r, 700));
+  }
+  setStatus(`✔ 批量下载已触发 ${done} 个文件，请查看浏览器下载列表`);
+  if (btn) btn.disabled = false;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-dl-all]");
+  if (b) batchDownload(b.closest(".result").id);
+});
+
 /* ---- 作品卡片 ---- */
+function downloadHref(w) {
+  const dl = urls(w.downloads);
+  const u = dl[0] || "";
+  const isVideo = !w.type || String(w.type).includes("视频") || u.includes(".mp4");
+  const ext = isVideo ? ".mp4" : (u.includes(".jpeg") || u.includes(".jpg") || w.type && String(w.type).includes("图") ? ".jpeg" : ".bin");
+  const base = trunc((w.desc || w.id || "download").replace(/[\\/:*?"<>|\s]+/g, "_"), 40);
+  return `/web/download?u=${encodeURIComponent(u)}&name=${encodeURIComponent(base + ext)}`;
+}
 function workCard(w) {
   const cover = w.static_cover || w.dynamic_cover || "";
   const dl = urls(w.downloads);
   const stats = [["👍", w.digg_count], ["💬", w.comment_count], ["⭐", w.collect_count], ["🔁", w.share_count], ["▶", w.play_count]]
     .map(([i, v]) => `<span>${i} ${fmtNum(v)}</span>`).join("");
   const tags = Array.isArray(w.tag) && w.tag.length ? `<div class="tags">${w.tag.filter(Boolean).map(t => `<span class="tag">#${esc(t)}</span>`).join("")}</div>` : "";
-  const dls = dl.length ? `<div class="dls">${dl.slice(0, 5).map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">地址${i + 1}</a>`).join("")}<button class="btn mini" data-copy="${esc(dl[0])}">复制首个</button></div>` : "";
+  const dls = dl.length ? `<div class="dls">
+    <a class="btn mini" href="${downloadHref(w)}" download>⬇ 下载</a>
+    ${dl.slice(0, 5).map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">地址${i + 1}</a>`).join("")}
+    <button class="btn mini" data-copy="${esc(dl[0])}">复制直链</button></div>` : "";
   return `<div class="card">
     ${cover ? `<img class="cover" src="${esc(cover)}" loading="lazy" onerror="this.remove()">` : ""}
     <div class="cb">
@@ -673,6 +720,7 @@ $("#account-go").onclick = async () => {
     html: list.length ? worksHtml(list) : `<div class="empty">${esc(r.json?.message || "无数据")}</div>`,
     json: JSON.stringify(r.json, null, 2),
     countText: `共 ${list.length} 个作品`,
+    works: list,
   });
 };
 
@@ -694,6 +742,7 @@ $("#mix-go").onclick = async () => {
     html: list.length ? worksHtml(list) : `<div class="empty">${esc(r.json?.message || "无数据")}</div>`,
     json: JSON.stringify(r.json, null, 2),
     countText: `共 ${list.length} 个作品`,
+    works: list,
   });
 };
 

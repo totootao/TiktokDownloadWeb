@@ -16,6 +16,7 @@ import json
 import os
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -152,6 +153,62 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.reply(200, {"message": "配置已持久化到 settings.json"})
 
+    # ---------- 媒体代理下载 ----------
+
+    CDN_HOST_PATTERNS = (
+        "douyin", "douyinvod", "iesdouyin", "zjcdn", "bytecdn", "bytedance",
+        "tiktok", "byteoversea", "ibyteimg", "akamaized",
+    )
+
+    def download_media(self):
+        """服务端代理下载：把 API 返回的无水印直链转流给浏览器。
+
+        浏览器直连 CDN 会被 Referer/CORS 限制拦截，因此由 serve.py
+        附加 Referer/UA 头转发。仅允许项目 API 域名的直链（防 SSRF）。
+        """
+        from urllib.parse import parse_qs, unquote, urlparse
+        qs = parse_qs(urlparse(self.path).query)
+        url = unquote(qs.get("u", [""])[0])
+        name = unquote(qs.get("name", [""])[0]).strip() or "download.mp4"
+        if not url.startswith(("http://", "https://")):
+            self.reply(400, {"message": "缺少或非法的下载地址参数 u"})
+            return
+        host = urlparse(url).hostname or ""
+        if not any(p in host for p in self.CDN_HOST_PATTERNS):
+            self.reply(403, {"message": f"仅允许项目 CDN 域名下载，当前域名: {host}"})
+            return
+        req = urllib.request.Request(url, headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "Referer": "https://www.douyin.com/" if "douyin" in host or "zjcdn" in host else "https://www.tiktok.com/",
+        })
+        try:
+            resp = urllib.request.urlopen(req, timeout=30)
+        except urllib.error.HTTPError as e:
+            self.reply(e.code, {"message": f"CDN 返回错误: {e.code}"})
+            return
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            self.reply(502, {"message": f"连接 CDN 失败: {e}"})
+            return
+        # 文件名：Content-Disposition 同时提供 ASCII 回退与 UTF-8 编码名
+        ascii_name = name.encode("ascii", "ignore").decode() or "download.mp4"
+        utf8_name = name.replace('"', "")
+        self.send_response(resp.status)
+        for key in ("Content-Type", "Content-Length"):
+            if value := resp.headers.get(key):
+                self.send_header(key, value)
+        self.send_header(
+            "Content-Disposition",
+            f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{urllib.parse.quote(utf8_name)}',
+        )
+        self.end_headers()
+        try:
+            while chunk := resp.read(65536):
+                self.wfile.write(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # 客户端取消
+        finally:
+            resp.close()
+
     # ---------- 分发 ----------
 
     def dispatch(self):
@@ -159,6 +216,8 @@ class Handler(BaseHTTPRequestHandler):
             self.proxy()
         elif self.path.startswith("/web/persist-settings") and self.command == "POST":
             self.persist_settings()
+        elif self.path.startswith("/web/download") and self.command == "GET":
+            self.download_media()
         elif self.command == "GET":
             self.serve_static()
         else:
