@@ -188,7 +188,6 @@ pre.json{background:var(--side);border-radius:8px;padding:12px;font:12px/1.5 ui-
       </div>
       <details class="adv"><summary>高级参数（Cookie / 代理 / 原始数据）</summary>
         <div class="form-grid">
-          <div class="field"><label>Cookie（留空使用项目全局配置）</label><textarea id="detail-cookie" rows="2"></textarea></div>
           <div class="field"><label>代理</label><input id="detail-proxy" placeholder="http://127.0.0.1:7890"></div>
           <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" id="detail-source">返回原始响应数据</label></div>
         </div>
@@ -223,7 +222,7 @@ pre.json{background:var(--side);border-radius:8px;padding:12px;font:12px/1.5 ui-
       </div>
       <details class="adv"><summary>高级参数（Cookie / 代理 / 原始数据）</summary>
         <div class="form-grid">
-          <div class="field"><label>Cookie</label><textarea id="account-cookie" rows="2"></textarea></div>
+          
           <div class="field"><label>代理</label><input id="account-proxy"></div>
           <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" id="account-source">返回原始响应数据</label></div>
         </div>
@@ -255,7 +254,7 @@ pre.json{background:var(--side);border-radius:8px;padding:12px;font:12px/1.5 ui-
       </div>
       <details class="adv"><summary>高级参数（Cookie / 代理 / 原始数据）</summary>
         <div class="form-grid">
-          <div class="field"><label>Cookie</label><textarea id="mix-cookie" rows="2"></textarea></div>
+          
           <div class="field"><label>代理</label><input id="mix-proxy"></div>
           <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" id="mix-source">返回原始响应数据</label></div>
         </div>
@@ -285,7 +284,7 @@ pre.json{background:var(--side);border-radius:8px;padding:12px;font:12px/1.5 ui-
       </div>
       <details class="adv"><summary>高级参数（Cookie / 代理 / 原始数据）</summary>
         <div class="form-grid">
-          <div class="field"><label>Cookie</label><textarea id="comment-cookie" rows="2"></textarea></div>
+          
           <div class="field"><label>代理</label><input id="comment-proxy"></div>
           <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" id="comment-source">返回原始响应数据</label></div>
         </div>
@@ -334,7 +333,7 @@ pre.json{background:var(--side);border-radius:8px;padding:12px;font:12px/1.5 ui-
       </div>
       <details class="adv"><summary>高级参数（Cookie / 代理 / 原始数据）</summary>
         <div class="form-grid">
-          <div class="field"><label>Cookie</label><textarea id="search-cookie" rows="2"></textarea></div>
+          
           <div class="field"><label>代理</label><input id="search-proxy"></div>
           <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" id="search-source">返回原始响应数据</label></div>
         </div>
@@ -364,7 +363,7 @@ pre.json{background:var(--side);border-radius:8px;padding:12px;font:12px/1.5 ui-
       </div>
       <details class="adv"><summary>高级参数（Cookie / 代理 / 原始数据）</summary>
         <div class="form-grid">
-          <div class="field"><label>Cookie</label><textarea id="live-cookie" rows="2"></textarea></div>
+          
           <div class="field"><label>代理</label><input id="live-proxy"></div>
           <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" id="live-source">返回原始响应数据</label></div>
         </div>
@@ -384,6 +383,20 @@ pre.json{background:var(--side);border-radius:8px;padding:12px;font:12px/1.5 ui-
     <h2>全局配置</h2>
     <p class="tip">读取/更新项目 settings 配置（对应 GET/POST /settings）。仅修改过的字段会被提交。</p>
     <div class="panel">
+      <h3 style="margin-bottom:10px">🔑 登录凭证</h3>
+      <div class="field"><label>Cookie（抖音）—— 粘贴抖音网页版 Cookie，部分功能需登录</label>
+        <textarea id="cred-cookie-dy" data-key="cookie" rows="5" placeholder="粘贴抖音 Cookie"></textarea></div>
+      <div class="field" style="margin-top:12px"><label>Cookie（TikTok）</label>
+        <textarea id="cred-cookie-tt" data-key="cookie_tiktok" rows="5" placeholder="粘贴 TikTok Cookie"></textarea></div>
+      <div class="form-grid" style="margin-top:12px">
+        <div class="field"><label>Device ID（TikTok · browser_info_tiktok.device_id，留空自动获取）</label>
+          <input id="cred-device-id" data-key="browser_info_tiktok" data-subkey="device_id" placeholder="19 位数字"></div>
+        <div class="field"><label>Web ID（抖音 · browser_info.webid，留空自动获取）</label>
+          <input id="cred-webid" data-key="browser_info" data-subkey="webid"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h3 style="margin-bottom:10px">⚙️ 其他配置</h3>
       <div class="actions" style="margin:0 0 12px">
         <button class="btn primary" id="settings-load">读取配置</button>
         <button class="btn" id="settings-save" disabled>保存修改</button>
@@ -630,7 +643,7 @@ $("#detail-go").onclick = async () => {
   const id = $("#detail-id").value.trim();
   if (!id) return setStatus("✖ 请输入作品 ID", "err");
   const p = state.platform.detail || "douyin";
-  const body = { detail_id: id, cookie: val("detail-cookie"), proxy: val("detail-proxy"), source: val("detail-source") };
+  const body = { detail_id: id, proxy: val("detail-proxy"), source: val("detail-source") };
   const r = await api(`/${p}/detail`, { body });
   const data = r.json?.data;
   setResult("detail-result", {
@@ -650,7 +663,7 @@ $("#account-go").onclick = async () => {
     tab: $("#account-tab").value,
     earliest: val("account-earliest"), latest: val("account-latest"),
     pages: numOrNull("account-pages"), cursor: val("account-cursor"), count: numOrNull("account-count"),
-    cookie: val("account-cookie"), proxy: val("account-proxy"), source: val("account-source"),
+    proxy: val("account-proxy"), source: val("account-source"),
   };
   for (const k of Object.keys(body)) if (body[k] === null || body[k] === false) delete body[k];
   const r = await api(`/${p}/account`, { body });
@@ -669,7 +682,7 @@ $("#mix-go").onclick = async () => {
   const body = {
     mix_id: val("mix-id"), detail_id: val("mix-detail"),
     cursor: val("mix-cursor"), count: numOrNull("mix-count"),
-    cookie: val("mix-cookie"), proxy: val("mix-proxy"), source: val("mix-source"),
+    proxy: val("mix-proxy"), source: val("mix-source"),
   };
   if (p === "tiktok") delete body.detail_id;
   if (!body.mix_id && !body.detail_id) return setStatus("✖ mix_id 与 detail_id 至少填一个", "err");
@@ -692,7 +705,7 @@ $("#comment-go").onclick = async () => {
     detail_id: id,
     pages: numOrNull("comment-pages"), count: numOrNull("comment-count"),
     count_reply: numOrNull("comment-count-reply"), reply: val("comment-reply"),
-    cursor: val("comment-cursor"), cookie: val("comment-cookie"), proxy: val("comment-proxy"), source: val("comment-source"),
+    cursor: val("comment-cursor"), proxy: val("comment-proxy"), source: val("comment-source"),
   };
   for (const k of Object.keys(body)) if (body[k] === null || body[k] === false) delete body[k];
   const r = await api("/douyin/comment", { body });
@@ -713,7 +726,7 @@ $("#comment-result .result-body").addEventListener("click", async e => {
   const box = item.querySelector(".replies");
   if (box.dataset.loaded) { box.style.display = box.style.display === "none" ? "" : "none"; return; }
   b.disabled = true; b.textContent = "加载中…";
-  const body = { detail_id: $("#comment-id").value.trim(), comment_id: cid, cookie: val("comment-cookie"), proxy: val("comment-proxy") };
+  const body = { detail_id: $("#comment-id").value.trim(), comment_id: cid, proxy: val("comment-proxy") };
   for (const k of Object.keys(body)) if (body[k] === null) delete body[k];
   const r = await api("/douyin/reply", { body });
   const list = Array.isArray(r.json?.data) ? r.json.data : [];
@@ -730,7 +743,7 @@ $("#search-go").onclick = async () => {
   const body = {
     keyword: kw,
     pages: numOrNull("search-pages"), offset: numOrNull("search-offset"), count: numOrNull("search-count"),
-    cookie: val("search-cookie"), proxy: val("search-proxy"), source: val("search-source"),
+    proxy: val("search-proxy"), source: val("search-source"),
   };
   if (["general", "video"].includes(t)) {
     Object.assign(body, { sort_type: numOrNull("search-sort"), publish_time: numOrNull("search-ptime"), duration: numOrNull("search-duration"), search_range: numOrNull("search-range") });
@@ -752,8 +765,8 @@ $("#search-go").onclick = async () => {
 $("#live-go").onclick = async () => {
   const p = state.platform.live || "douyin";
   const body = p === "douyin"
-    ? { web_rid: val("live-webrid"), cookie: val("live-cookie"), proxy: val("live-proxy"), source: val("live-source") }
-    : { room_id: val("live-roomid"), cookie: val("live-cookie"), proxy: val("live-proxy"), source: val("live-source") };
+    ? { web_rid: val("live-webrid"), proxy: val("live-proxy"), source: val("live-source") }
+    : { room_id: val("live-roomid"), proxy: val("live-proxy"), source: val("live-source") };
   if (p === "douyin" && !body.web_rid) return setStatus("✖ 请输入 web_rid", "err");
   if (p === "tiktok" && !body.room_id) return setStatus("✖ 请输入 room_id", "err");
   for (const k of Object.keys(body)) if (body[k] === null || body[k] === false) delete body[k];
@@ -767,8 +780,15 @@ $("#live-go").onclick = async () => {
 };
 
 /* ================= 全局配置 ================= */
-const SETTING_SKIP = { owner_url_tiktok: true };   // 该字段后端固定为 null
+const SETTING_SKIP = { owner_url_tiktok: true, cookie: true, cookie_tiktok: true, browser_info: true, browser_info_tiktok: true };  // 凭证类字段由「登录凭证」面板管理
+function fillCreds(cfg) {
+  $("#cred-cookie-dy").value = cfg.cookie || "";
+  $("#cred-cookie-tt").value = cfg.cookie_tiktok || "";
+  $("#cred-device-id").value = cfg.browser_info_tiktok?.device_id || "";
+  $("#cred-webid").value = cfg.browser_info?.webid || "";
+}
 function renderSettings(cfg) {
+  fillCreds(cfg);
   const body = $("#settings-body");
   const rows = Object.entries(cfg).filter(([k]) => !SETTING_SKIP.has(k)).map(([k, v]) => {
     let input;
@@ -784,8 +804,9 @@ function renderSettings(cfg) {
     return `<div class="set-row"><label>${esc(k)}</label><div>${input}</div></div>`;
   }).join("");
   body.innerHTML = rows || `<div class="empty">配置为空</div>`;
-  body.addEventListener("change", () => $("#settings-save").disabled = false);
+  $("#settings-save").disabled = true;
 }
+$("#view-settings").addEventListener("change", () => $("#settings-save").disabled = false);
 
 async function loadSettings() {
   const r = await api("/settings", { method: "GET", record: false });
@@ -801,15 +822,17 @@ $("#settings-load").onclick = loadSettings;
 $("#settings-save").onclick = async () => {
   if (!state.settings) return;
   const patch = {};
-  $$("#settings-body [data-key]").forEach(el => {
-    const k = el.dataset.key;
-    const orig = state.settings[k];
+  $$("#view-settings [data-key]").forEach(el => {
+    const k = el.dataset.key, sub = el.dataset.subkey;
     let nv;
     if (el.type === "checkbox") nv = el.checked;
     else if (el.dataset.json) { try { nv = JSON.parse(el.value); } catch { setStatus(`✖ 字段 ${k} 不是合法 JSON`, "err"); throw new Error("bad json"); } }
     else if (el.type === "number") nv = Number(el.value);
     else nv = el.value;
-    if (JSON.stringify(nv) !== JSON.stringify(orig)) patch[k] = nv;
+    const orig = sub ? (state.settings[k] || {})[sub] : state.settings[k];
+    if (sub) {
+      if (String(nv ?? "") !== String(orig ?? "")) patch[k] = { ...(state.settings[k] || {}), [sub]: nv };
+    } else if (JSON.stringify(nv) !== JSON.stringify(orig)) patch[k] = nv;
   });
   if (!Object.keys(patch).length) return setStatus("没有修改任何字段", "ok");
   const r = await api("/settings", { body: patch });

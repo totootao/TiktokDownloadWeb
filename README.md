@@ -15,12 +15,12 @@
 | 💬 评论回复 | `/douyin/comment` `/douyin/reply` | 评论列表，可展开子回复 |
 | 🔍 数据搜索 | `/douyin/search/{general,video,user,live}` | 四类搜索 + 排序/时间/时长筛选 |
 | 📺 直播数据 | `/douyin/live` `/tiktok/live` | FLV/HLS 拉流地址 |
-| ⚙️ 全局配置 | `GET/POST /settings` | 表单化编辑，仅提交修改字段 |
+| ⚙️ 全局配置 | `GET/POST /settings` | 登录凭证（Cookie/DeviceID/WebID）+ 表单化编辑，仅提交修改字段 |
 | 📋 请求历史 | —（浏览器本地） | 最近 50 条，可展开详情、一键重发 |
 
 - Token 管理：填写后自动携带 `token` 请求头，可一键测试连接
 - 结果双视图：卡片 / JSON 随时切换
-- 每个接口均可覆盖 Cookie / 代理 / 原始数据（source）参数
+- 统一在「全局配置」管理 Cookie（抖音/TikTok）、Device ID（TikTok）、Web ID（抖音）；各接口可覆盖代理 / 原始数据（source）参数
 - 深色/浅色主题：跟随系统 + 手动切换
 - 响应式布局，桌面与移动端均可用
 
