@@ -149,6 +149,7 @@ pre.json{background:var(--side);border-radius:8px;padding:12px;font:12px/1.5 ui-
   <button data-view="comment">💬<span>评论</span></button>
   <button data-view="search">🔍<span>搜索</span></button>
   <button data-view="live">📺<span>直播</span></button>
+  <button data-view="tasks">🗂️<span>任务</span></button>
   <button data-view="settings">⚙️<span>配置</span></button>
   <button data-view="history">📋<span>历史</span></button>
 </nav>
@@ -415,6 +416,24 @@ pre.json{background:var(--side);border-radius:8px;padding:12px;font:12px/1.5 ui-
     <div class="actions" style="margin-bottom:12px"><button class="btn" id="history-clear">清空历史</button></div>
     <div id="history-body"></div>
   </section>
+
+  <!-- ============ 下载任务 ============ -->
+  <section class="view" id="view-tasks">
+    <h2>下载任务</h2>
+    <p class="tip">每个 up 主 / 合集一个任务：添加后立即全量回填下载全部作品（可同时提取音频 MP3），此后每天自动增量下载最新作品。</p>
+    <div class="panel">
+      <div class="seg" data-seg="tasktype">
+        <button data-v="account" class="active">👤 up 主</button>
+        <button data-v="mix">📁 合集</button>
+      </div>
+      <div class="form-grid">
+        <div class="field" style="grid-column:span 2"><label>sec_uid / 主页链接 / 分享链接</label><input id="task-input" placeholder="MS4wLjAB… / https://v.douyin.com/… / 主页链接"></div>
+        <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" id="task-audio" checked>同时提取音频 MP3</label></div>
+      </div>
+      <div class="actions"><button class="btn primary" id="task-add">➕ 添加任务</button><span class="muted small">每天自动更新一次，新增作品直接存到服务器下载目录</span></div>
+    </div>
+    <div id="task-list"></div>
+  </section>
 </main>
 
 <footer class="statusbar" id="statusbar">
@@ -507,6 +526,80 @@ $("#nav").addEventListener("click", e => {
   $$(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + b.dataset.view));
   if (b.dataset.view === "settings" && !state.settings) loadSettings();
   if (b.dataset.view === "history") renderHistory();
+  if (b.dataset.view === "tasks") refreshTasks();
+});
+
+/* ================= 下载任务管理 ================= */
+const TASK_TYPE_SEG = document.querySelector('[data-seg="tasktype"]');
+TASK_TYPE_SEG.addEventListener("click", e => {
+  const b = e.target.closest("button[data-v]");
+  if (!b) return;
+  $("#task-input").placeholder = b.dataset.v === "mix"
+    ? "合集链接 / mix_id / 合集内作品链接"
+    : "MS4wLjAB… / 主页链接 / 分享链接";
+});
+
+let taskPoll = null;
+async function refreshTasks() {
+  if (!$("#view-tasks").classList.contains("active")) return;
+  const r = await api("/web/tasks", { method: "GET", record: false });
+  renderTasks(r.json?.tasks || []);
+  const anyRunning = (r.json?.tasks || []).some(t => t.running);
+  if (anyRunning && !taskPoll) taskPoll = setInterval(refreshTasks, 4000);
+  if (!anyRunning && taskPoll) { clearInterval(taskPoll); taskPoll = null; }
+}
+function renderTasks(tasks) {
+  const list = $("#task-list");
+  if (!tasks.length) {
+    list.innerHTML = `<div class="panel"><div class="empty">暂无任务。粘贴 up 主主页链接 / 分享链接（或合集链接）点「添加任务」</div></div>`;
+    return;
+  }
+  const stIcon = { ok: "✔", fail: "✖", warn: "⚠", run: "⏳" };
+  list.innerHTML = tasks.map(t => {
+    const st = stIcon[t.last_status] || "·";
+    const stCls = { fail: "err", warn: "err" }[t.last_status] || "";
+    return `<div class="panel">
+      <div class="row"><b>${esc(t.title)}</b><span class="badge">${t.type === "mix" ? "📁 合集" : "👤 up主"}</span>${t.running ? '<span class="badge">⏳ 运行中</span>' : ""}${t.enabled ? "" : '<span class="badge">已暂停</span>'}</div>
+      <div class="muted small ${stCls}">${st} ${esc(t.last_message || "等待执行")}</div>
+      <div class="muted small">上次: ${esc(t.last_run || "未执行")} · 已下载 ${t.total_downloaded} · 下次: ${esc(t.next_run || "-")}${t.audio ? " · 🎵MP3" : ""}</div>
+      <div class="dls">
+        ${t.enabled ? `<button class="btn mini" data-task-run="${t.id}" ${t.running ? "disabled" : ""}>▶ 立即运行</button>` : ""}
+        <button class="btn mini" data-task-audio="${t.id}">${t.audio ? "🎵 音频开" : "🎵 音频关"}</button>
+        <button class="btn mini" data-task-toggle="${t.id}">${t.enabled ? "⏸ 暂停" : "▶ 启用"}</button>
+        <button class="btn mini" data-task-del="${t.id}">🗑 删除</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+$("#task-add").onclick = async () => {
+  const input = $("#task-input").value.trim();
+  if (!input) return setStatus("✖ 请输入 up 主 sec_uid / 主页链接 / 分享链接（或合集链接）", "err");
+  const ttype = state.platform.tasktype || "account";
+  const r = await api("/web/tasks", { body: { input, type: ttype, audio: $("#task-audio").checked } });
+  if (r.ok) { $("#task-input").value = ""; refreshTasks(); }
+};
+document.addEventListener("click", async e => {
+  const run = e.target.closest("[data-task-run]");
+  const audio = e.target.closest("[data-task-audio]");
+  const toggle = e.target.closest("[data-task-toggle]");
+  const del = e.target.closest("[data-task-del]");
+  if (run) {
+    await api("/web/tasks/run", { body: { id: run.dataset.taskRun } });
+    setTimeout(refreshTasks, 1500);
+  } else if (audio) {
+    await api("/web/tasks", { method: "PUT", body: { id: audio.dataset.taskAudio, audio: !audio.textContent.includes("开") } });
+    refreshTasks();
+  } else if (toggle) {
+    // 启用/暂停：读当前列表状态取反
+    const r = await api("/web/tasks", { method: "GET", record: false });
+    const t = (r.json?.tasks || []).find(x => x.id === toggle.dataset.taskToggle);
+    if (t) await api("/web/tasks", { method: "PUT", body: { id: t.id, enabled: !t.enabled } });
+    refreshTasks();
+  } else if (del) {
+    if (!confirm("确定删除该任务？（已下载的文件保留在下载目录）")) return;
+    await api("/web/tasks", { method: "DELETE", body: { id: del.dataset.taskDel } });
+    refreshTasks();
+  }
 });
 
 /* 平台切换（抖音/TikTok） */
